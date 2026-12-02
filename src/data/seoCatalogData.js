@@ -91,11 +91,11 @@ export const MUKHI_CATALOG = {
     bestDay: "Monday or Thursday morning",
     rashis: ["Universal (All 12 Rashis)", "Dhanu (Sagittarius)", "Meen (Pisces)"],
     tagline: "The universally auspicious bead of peace, mental serenity, and general well-being.",
-    description: "The most sacred and universally worn bead, representing the five forms of Lord Shiva (Sadyojata, Vamadeva, Aghora, Tatpurusha, Ishana). It destroys negative thought patterns, regulates blood pressure, and calms the restless mind.",
-    whoShouldWear: "Anyone of any age, gender, or zodiac sign seeking peace of mind, physical vitality, stress relief, and protection.",
+    description: "The most sacred and universally worn bead, representing the five forms of Lord Shiva (Sadyojata, Vamadeva, Aghora, Tatpurusha, Ishana). According to Vedic tradition, it is worn to encourage emotional calm, meditative focus, and inner tranquility.",
+    whoShouldWear: "Anyone of any age, gender, or zodiac sign seeking peace of mind, devotional balance, calm focus, and spiritual protection.",
     faqs: [
       { q: "Can anyone wear a 5 Mukhi without an astrological chart?", a: "Yes! Ancient scriptures declare 5 Mukhi to be universally beneficial. It has no negative side effects and can be worn by all devotees." },
-      { q: "Why is 5 Mukhi used for 108 Japa Malas?", a: "Its balanced electromagnetic frequency aligns harmoniously with the human central nervous system, making it ideal for mantra repetition." }
+      { q: "Why is 5 Mukhi used for 108 Japa Malas?", a: "In Vedic sadhana tradition, 5 Mukhi beads are revered for supporting steady concentration and calm breathing during daily mantra repetition." }
     ]
   },
   "6-mukhi": {

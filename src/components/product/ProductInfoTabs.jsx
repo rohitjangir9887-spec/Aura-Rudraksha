@@ -107,9 +107,9 @@ export function ProductInfoTabs({ product, reviewsCount = 0, averageRating = "5.
       <div className="aura-desktop-tab-content">
         {activeTab === "about" && (
           <div className="tab-pane-content">
-            <h3 className="tab-pane-title">
+            <h2 className="tab-pane-title">
               {isRudraksha ? `About the Sacred ${product.name}` : `About ${product.name}`}
-            </h3>
+            </h2>
             {product.description ? (
               renderDescription(product.description)
             ) : (
@@ -146,12 +146,12 @@ export function ProductInfoTabs({ product, reviewsCount = 0, averageRating = "5.
 
         {activeTab === "benefits" && (
           <div className="tab-pane-content">
-            <h3 className="tab-pane-title">
+            <h2 className="tab-pane-title">
               {isRudraksha ? "Spiritual, Mental & Astrological Benefits" : "Divine Significance & Ritual Benefits"}
-            </h3>
+            </h2>
             <p>
               {isRudraksha ? (
-                "According to ancient Vedic scriptures (such as the Shiva Purana, Padma Purana, and Shrimad Devi Bhagavatam), natural Rudraksha beads emit beneficial electromagnetic frequencies that harmonize the wearer’s subtle energy channels (Nadis) and Chakras."
+                "According to ancient Vedic scriptures (such as the Shiva Purana, Padma Purana, and Shrimad Devi Bhagavatam), natural Rudraksha beads are traditionally worn to support meditation, mental serenity, and spiritual alignment."
               ) : (
                 "According to Vedic Agamas and sacred scriptures, offering pure and unadulterated samagri in puja invites divine cosmic blessings, purifies household vastu, and uplifts positive prana."
               )}
@@ -163,32 +163,32 @@ export function ProductInfoTabs({ product, reviewsCount = 0, averageRating = "5.
                   <div className="benefit-feature-card">
                     <div className="benefit-card-icon">🧠</div>
                     <div className="benefit-card-text">
-                      <h4>Mental Tranquility &amp; Focus</h4>
-                      <p>Calms an overactive nervous system, helping dissipate anxiety, restlessness, and mental fog during work and meditation.</p>
+                      <h3>Mental Tranquility &amp; Focus</h3>
+                      <p>Traditionally worn during meditation and daily work to encourage calmness, clarity, and focused contemplation.</p>
                     </div>
                   </div>
 
                   <div className="benefit-feature-card">
                     <div className="benefit-card-icon">🛡️</div>
                     <div className="benefit-card-text">
-                      <h4>Shield of Positive Aura</h4>
-                      <p>Acts as an energetic shield against negative vibes, environmental stressors, and psychic disturbances.</p>
+                      <h3>Shield of Positive Aura</h3>
+                      <p>Revered in spiritual tradition as a grounding symbol that nurtures positivity and devotional confidence.</p>
                     </div>
                   </div>
 
                   <div className="benefit-feature-card">
                     <div className="benefit-card-icon">⚡</div>
                     <div className="benefit-card-text">
-                      <h4>Planetary Alignment &amp; Balance</h4>
-                      <p>Harmonizes planetary influences and pacifies malefic cosmic vibrations as prescribed in classical Jyotish Shastra.</p>
+                      <h3>Planetary Alignment &amp; Balance</h3>
+                      <p>Harmonizes planetary influences and traditional astrological energies as described in classical Jyotish Shastra.</p>
                     </div>
                   </div>
 
                   <div className="benefit-feature-card">
                     <div className="benefit-card-icon">🪔</div>
                     <div className="benefit-card-text">
-                      <h4>Spiritual Elevation (Sadhana)</h4>
-                      <p>Accelerates spiritual growth, devotion, and inner peace, establishing a direct communion with Lord Shiva’s grace.</p>
+                      <h3>Spiritual Elevation (Sadhana)</h3>
+                      <p>Supports spiritual discipline, devotion, and inner peace in daily prayer and mantra japa.</p>
                     </div>
                   </div>
                 </>
@@ -197,7 +197,7 @@ export function ProductInfoTabs({ product, reviewsCount = 0, averageRating = "5.
                   <div className="benefit-feature-card">
                     <div className="benefit-card-icon">🪔</div>
                     <div className="benefit-card-text">
-                      <h4>Sacred Atmosphere &amp; Positivity</h4>
+                      <h3>Sacred Atmosphere &amp; Positivity</h3>
                       <p>Fills the home with divine natural aroma, elevating mood, focus, and devotion during prayers and meditation.</p>
                     </div>
                   </div>
@@ -205,7 +205,7 @@ export function ProductInfoTabs({ product, reviewsCount = 0, averageRating = "5.
                   <div className="benefit-feature-card">
                     <div className="benefit-card-icon">✨</div>
                     <div className="benefit-card-text">
-                      <h4>Vastu &amp; Negative Energy Cleansing</h4>
+                      <h3>Vastu &amp; Negative Energy Cleansing</h3>
                       <p>Purifies atmospheric prana, removing negative domestic vibrations, stagnant energies, and indoor toxicity.</p>
                     </div>
                   </div>
@@ -213,7 +213,7 @@ export function ProductInfoTabs({ product, reviewsCount = 0, averageRating = "5.
                   <div className="benefit-feature-card">
                     <div className="benefit-card-icon">🌿</div>
                     <div className="benefit-card-text">
-                      <h4>100% Pure &amp; Chemical-Free</h4>
+                      <h3>100% Pure &amp; Chemical-Free</h3>
                       <p>Formulated without charcoal, artificial scents, or harmful burning agents, ensuring healthy indoor air for family.</p>
                     </div>
                   </div>
@@ -221,39 +221,43 @@ export function ProductInfoTabs({ product, reviewsCount = 0, averageRating = "5.
                   <div className="benefit-feature-card">
                     <div className="benefit-card-icon">🙏</div>
                     <div className="benefit-card-text">
-                      <h4>Devotional Grace (Punya Phala)</h4>
+                      <h3>Devotional Grace (Punya Phala)</h3>
                       <p>Fulfills the scriptural requirement of offering authentic, unadulterated sattvic items to deities in daily puja.</p>
                     </div>
                   </div>
                 </>
               )}
             </div>
+
+            <p style={{ marginTop: "14px", padding: "10px 12px", borderRadius: "8px", background: "#faf4ec", border: "1px solid #ead8c3", fontSize: "12px", color: "#5c4738", lineHeight: 1.5 }}>
+              <strong>Traditional &amp; Spiritual Disclaimer:</strong> Benefits mentioned above are based on traditional Vedic scriptures and spiritual beliefs. Rudraksha is a sacred devotional article and is not intended to diagnose, treat, cure, or prevent any medical condition. Always consult a qualified healthcare professional for medical advice.
+            </p>
           </div>
         )}
 
         {activeTab === "specs" && (
           <div className="tab-pane-content">
-            <h3 className="tab-pane-title">Authentic Product Specifications</h3>
+            <h2 className="tab-pane-title">Authentic Product Specifications</h2>
             <ProductSpecifications product={product} />
           </div>
         )}
 
         {activeTab === "included" && (
           <div className="tab-pane-content">
-            <h3 className="tab-pane-title">What's Inside Your Sacred Package</h3>
+            <h2 className="tab-pane-title">What's Inside Your Sacred Package</h2>
             <WhatsIncluded product={product} />
           </div>
         )}
 
         {activeTab === "energisation" && (
           <div className="tab-pane-content">
-            <h3 className="tab-pane-title">
+            <h2 className="tab-pane-title">
               {isRudraksha ? "Sacred Consecration (Prana Pratishtha) Ritual" : "Vedic Sanctification & Purity Assurance"}
-            </h3>
+            </h2>
             <div className="energisation-story-card">
               <div className="energisation-icon-circle">🪔</div>
               <div className="energisation-story-content">
-                <h4>{isRudraksha ? "Empowered by Revered Vedic Pandits" : "Sanctified with Holy Gangajal & Mantras"}</h4>
+                <h3>{isRudraksha ? "Empowered by Revered Vedic Pandits" : "Sanctified with Holy Gangajal & Mantras"}</h3>
                 <p>
                   {isRudraksha ? (
                     <>Before dispatch, every Aura Rudraksha undergoes authentic <strong>Prana Pratishtha</strong> (Vedic consecration). The bead is purified with holy Haridwar Ganga Jal, anointed with pure Sandalwood paste, and awakened through 108 recitations of the Shiva Gayatri and specific Beej Mantras.</>
@@ -290,51 +294,51 @@ export function ProductInfoTabs({ product, reviewsCount = 0, averageRating = "5.
 
         {activeTab === "care" && (
           <div className="tab-pane-content">
-            <h3 className="tab-pane-title">
+            <h2 className="tab-pane-title">
               {isRudraksha ? "Vedic Wearing Procedure & Care Guide" : "Auspicious Ritual Usage & Storage Guidelines"}
-            </h3>
+            </h2>
             <div className="care-guidelines-grid">
               {isRudraksha ? (
                 <>
                   <div className="care-rule-card">
-                    <h4>🌅 Auspicious Time to Wear</h4>
+                    <h3>🌅 Auspicious Time to Wear</h3>
                     <p>Wear on a Monday morning or auspicious Vedic Muhurta after taking a morning bath, facing East or North.</p>
                   </div>
 
                   <div className="care-rule-card">
-                    <h4>🕉️ Sacred Chanting</h4>
+                    <h3>ॐ Sacred Chanting</h3>
                     <p>Chant <strong>"ॐ नमः शिवाय" (Om Namah Shivaya)</strong> 11 or 108 times before putting on the sacred bead for the first time.</p>
                   </div>
 
                   <div className="care-rule-card">
-                    <h4>💧 Monthly Purification</h4>
+                    <h3>💧 Monthly Purification</h3>
                     <p>Once a month, gently wash the bead in clean water with a soft brush and lightly condition with pure Sandalwood or Mustard oil.</p>
                   </div>
 
                   <div className="care-rule-card">
-                    <h4>🚫 Chemical Precautions</h4>
+                    <h3>🚫 Chemical Precautions</h3>
                     <p>Avoid contact with harsh chemical soaps, body washes, or synthetic perfumes while wearing your sacred Rudraksha.</p>
                   </div>
                 </>
               ) : (
                 <>
                   <div className="care-rule-card">
-                    <h4>🌅 Auspicious Ritual Timing</h4>
+                    <h3>🌅 Auspicious Ritual Timing</h3>
                     <p>Best used during Brahma Muhurta, morning/evening sandhya aarti, Navratri, Shivratri, and special festive pujas.</p>
                   </div>
 
                   <div className="care-rule-card">
-                    <h4>🕉️ Mandir Offering</h4>
+                    <h3>ॐ Mandir Offering</h3>
                     <p>Offer with clean hands and pure devotion to your Ishta Devata while chanting your preferred deity mantras.</p>
                   </div>
 
                   <div className="care-rule-card">
-                    <h4>📦 Airtight Storage</h4>
+                    <h3>📦 Airtight Storage</h3>
                     <p>Store in a cool, dry place inside the provided airtight container to preserve the natural fragrance and prevent moisture absorption.</p>
                   </div>
 
                   <div className="care-rule-card">
-                    <h4>🌿 Pure Sattvic Standard</h4>
+                    <h3>🌿 Pure Sattvic Standard</h3>
                     <p>Free from chemicals, animal products, or synthetic boosters, making it completely safe for indoor sacred spaces.</p>
                   </div>
                 </>
@@ -345,24 +349,24 @@ export function ProductInfoTabs({ product, reviewsCount = 0, averageRating = "5.
 
         {activeTab === "faq" && (
           <div className="tab-pane-content">
-            <h3 className="tab-pane-title">Frequently Asked Questions</h3>
+            <h2 className="tab-pane-title">Frequently Asked Questions</h2>
             <div className="faq-list">
               {isRudraksha ? (
                 <>
                   <div className="faq-item">
-                    <h4>Q: Who can wear this sacred Rudraksha?</h4>
+                    <h3>Q: Who can wear this sacred Rudraksha?</h3>
                     <p>A: Anyone can wear Rudraksha regardless of gender, age, religion, or zodiac sign. Nature's sacred seed showers grace and positive bio-energetic balance on all pure-hearted seekers.</p>
                   </div>
                   <div className="faq-item">
-                    <h4>Q: How do I know this bead is 100% genuine and not fake?</h4>
+                    <h3>Q: How do I know this bead is 100% genuine and not fake?</h3>
                     <p>A: Every bead is delivered with a Government Recognized Gemological Lab Certificate with unique serial number, X-ray line verification, and density proof.</p>
                   </div>
                   <div className="faq-item">
-                    <h4>Q: Can I wear it while sleeping or showering?</h4>
+                    <h3>Q: Can I wear it while sleeping or showering?</h3>
                     <p>A: It is recommended to remove the Rudraksha before sleeping or taking a chemical soap bath to prevent mechanical damage and preserve the bead's natural essential oils.</p>
                   </div>
                   <div className="faq-item">
-                    <h4>Q: Is it already energized or do I need to perform puja?</h4>
+                    <h3>Q: Is it already energized or do I need to perform puja?</h3>
                     <p>A: Your Aura Rudraksha arrives fully energized with Haridwar Ganga Jal and Vedic Beej Mantras. You may wear it immediately after a simple morning bath with pure devotion.</p>
                   </div>
                 </>

@@ -1184,22 +1184,31 @@ div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-t
     transform: none !important;
     transition: none !important;
 }
-.hero-pagination {
-    position: absolute;
-    bottom: 16px;
-    left: 50%;
-    transform: translateX(-50%);
+.hero-pagination-bar {
     display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    margin: -4px auto 14px;
+    padding: 0 12px;
+    box-sizing: border-box;
+}
+.hero-pagination {
+    position: relative;
+    bottom: auto;
+    left: auto;
+    transform: none;
+    display: inline-flex;
     align-items: center;
     gap: 8px;
     z-index: 10;
-    background: rgba(18, 9, 5, 0.65);
-    padding: 6px 14px;
+    background: rgba(43, 23, 13, 0.88);
+    padding: 5px 12px;
     border-radius: 30px;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.25);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(212, 175, 55, 0.28);
+    box-shadow: 0 3px 12px rgba(43, 23, 13, 0.16);
 }
 .hero-pagination .dot {
     border: none;
@@ -1228,8 +1237,10 @@ div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-t
 }
 
 @media(max-width: 600px) {
+    .hero-pagination-bar {
+        margin: -6px auto 10px;
+    }
     .hero-pagination {
-        bottom: 10px;
         padding: 4px 10px;
         gap: 6px;
     }
@@ -2551,8 +2562,11 @@ div#root:nth-of-type(1) > div:nth-of-type(1) > header:nth-of-type(1) > div:nth-o
   display: flex !important;
   align-items: center !important;
   overflow: hidden !important;
+  contain: layout paint;
   position: relative !important;
   width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
   white-space: nowrap !important;
 }
 .announce-marquee {
@@ -2560,6 +2574,7 @@ div#root:nth-of-type(1) > div:nth-of-type(1) > header:nth-of-type(1) > div:nth-o
   white-space: nowrap !important;
   animation: marquee 25s linear infinite !important;
   width: max-content !important;
+  will-change: transform;
 }
 .announce-marquee span {
   padding: 0 15px !important;
@@ -8930,14 +8945,20 @@ html, body, #root {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  border: 1px solid rgba(181, 128, 57, 0.3);
-  color: #b58039;
+  border: 1px solid rgba(120, 39, 11, 0.35);
+  color: #6f3518;
   text-decoration: none;
   transition: all 0.2s;
-  background: #fff;
+  background: #fffdf9;
+}
+.nf-socials a svg,
+.nf-b-icon svg {
+  display: block;
+  flex-shrink: 0;
+  stroke: currentColor;
 }
 
 .n-footer-links-grid {
@@ -9033,10 +9054,11 @@ html, body, #root {
 }
 
 .nf-b-icon {
-  color: #b58039;
+  color: #78270b;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .nf-b-text b {

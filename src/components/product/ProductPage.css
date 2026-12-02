@@ -452,6 +452,14 @@
   background: #f7f2eb;
 }
 
+.aura-gallery-badges-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
 .aura-gallery-badges {
   position: absolute;
   top: 14px;
@@ -1697,10 +1705,12 @@
   background: var(--aura-gold-subtle);
 }
 
-.aura-btn-add-cart.added {
-  background: #15803d;
-  color: #ffffff;
-  border-color: #15803d;
+.aura-btn-add-cart.added,
+.aura-btn-add-cart.added:hover:not(:disabled),
+.aura-btn-add-cart.added:focus-visible {
+  background: #15803d !important;
+  color: #ffffff !important;
+  border-color: #15803d !important;
 }
 
 .aura-btn-buy-now {

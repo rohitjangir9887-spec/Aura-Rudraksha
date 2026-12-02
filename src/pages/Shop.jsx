@@ -7,6 +7,7 @@ import { ProductCard, ProductCardSkeleton } from "../components/ProductCard";
 import { ShopOfferBanner } from "../components/ShopOfferBanner";
 import { useCart } from "../hooks/useCart";
 import { sortProductsByCatalogOrder, interleaveCatalogProducts } from "../lib/productHelper";
+import { getNormalizedProductCategory } from "../lib/routes";
 import { useSeo } from "../hooks/useSeo";
 import { 
   ChevronLeft, 
@@ -21,7 +22,9 @@ import {
   HelpCircle, 
   MessageCircle, 
   Compass, 
-  ArrowRight 
+  ArrowRight,
+  Search,
+  X
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import "./Shop.css";
@@ -66,7 +69,7 @@ const MUKHI_GUIDE = [
     mukhi: "5 Mukhi (Pancha Mukhi)",
     deity: "Kalagni Rudra",
     planet: "Jupiter (Guru)",
-    benefit: "Brings mental peace, blood pressure balance, wisdom, and shields against negative energies.",
+    benefit: "Traditionally worn for mental peace, inner calm, wisdom, and spiritual protection.",
     chipTarget: "mukhi"
   },
   {
@@ -116,10 +119,25 @@ export function Shop() {
   const [params] = useSearchParams();
   const rawQ = params.get("q") || params.get("search") || params.get("query") || params.get("searchQuery") || "";
   const q = rawQ.toLowerCase().trim();
+  const [searchInput, setSearchInput] = useState(rawQ);
   const categoryParam = (params.get("category") || params.get("cat") || "").toLowerCase().trim();
   const chipParam = (params.get("chip") || "").toLowerCase().trim();
   const isOfferQuery = params.get("offer") === "1";
   const isWishlistQuery = params.get("wishlist") === "1";
+
+  useEffect(() => {
+    setSearchInput(rawQ);
+  }, [rawQ]);
+
+  const handleShopSearchSubmit = (e) => {
+    e.preventDefault();
+    const term = searchInput.trim();
+    if (!term) {
+      navigate("/shop");
+      return;
+    }
+    navigate(`/shop?q=${encodeURIComponent(term)}`);
+  };
 
   const [chip, setChip] = useState(() => {
     const combined = (chipParam || categoryParam).toLowerCase().trim();
@@ -203,8 +221,16 @@ export function Shop() {
     db.revalidateProducts(true).then(() => {
       updateProductsState();
       setIsLoading(false);
+      if (db.getProducts().filter(isPublicProduct).length === 0) {
+        setTimeout(() => {
+          db.revalidateProducts(true).then(() => updateProductsState()).catch(() => {});
+        }, 2200);
+      }
     }).catch(() => {
       setIsLoading(false);
+      setTimeout(() => {
+        db.revalidateProducts(true).then(() => updateProductsState()).catch(() => {});
+      }, 2200);
     });
 
     // 3. Background fetch for settings and active offers
@@ -213,6 +239,9 @@ export function Shop() {
 
   useEffect(() => {
     loadProducts();
+    const loadingSafetyTimer = setTimeout(() => {
+      setIsLoading(false);
+    }, 4500);
     const shopVisitTimer = setTimeout(() => {
       db.logVisit({ path: typeof window !== "undefined" ? window.location.pathname : "/shop" });
     }, 1500);
@@ -236,6 +265,7 @@ export function Shop() {
     });
 
     return () => {
+      clearTimeout(loadingSafetyTimer);
       clearTimeout(shopVisitTimer);
       clearInterval(intervalId);
       window.removeEventListener("focus", handleFocus);
@@ -264,12 +294,18 @@ export function Shop() {
     }
   }, [q, chipParam, categoryParam]);
 
-  // Compute category counts for chips
+  // Scope counts to search-filtered products when a search query is active
+  const searchScopedProducts = useMemo(() => {
+    if (!q) return products;
+    return searchAndRankProducts(products, q);
+  }, [products, q]);
+
+  // Compute category counts for chips over the active search scope
   const chipCounts = useMemo(() => {
-    const counts = { all: products.length, mukhi: 0, gauri: 0, mala: 0, puja: 0, offers: 0 };
-    products.forEach(p => {
+    const counts = { all: searchScopedProducts.length, mukhi: 0, gauri: 0, mala: 0, puja: 0, offers: 0 };
+    searchScopedProducts.forEach(p => {
       const name = (p?.name || "").toLowerCase();
-      const cat = (p?.category || "").toLowerCase();
+      const cat = getNormalizedProductCategory(p).toLowerCase();
       const subCat = (p?.subCategory || "").toLowerCase();
       const isSingleBead = (/^\d+\s*mukhi/i.test(name) || /^original\s*\d+\s*mukhi/i.test(name)) && !name.includes("mala") && !name.includes("kantha") && !name.includes("bracelet") && !name.includes("108");
       const isMalaOrBracelet = cat.includes("mala") || cat.includes("bracelet") || subCat.includes("mala") || subCat.includes("bracelet") || name.includes("mala") || name.includes("kantha") || name.includes("bracelet") || name.includes("wristlet") || name.includes("japa") || name.includes("108");
@@ -285,7 +321,7 @@ export function Shop() {
       }
     });
     return counts;
-  }, [products]);
+  }, [searchScopedProducts]);
 
   // Filtered and Sorted list
   const list = useMemo(() => {
@@ -338,7 +374,7 @@ export function Shop() {
     } else if (chip && chip !== "all") {
       next = next.filter(p => {
         const name = (p?.name || "").toLowerCase();
-        const cat = (p?.category || "").toLowerCase();
+        const cat = getNormalizedProductCategory(p).toLowerCase();
         const subCat = (p?.subCategory || "").toLowerCase();
         const target = chip.toLowerCase().trim();
         return cat.includes(target) || subCat.includes(target) || name.includes(target);
@@ -346,12 +382,15 @@ export function Shop() {
     } else if (categoryParam && categoryParam !== "all") {
       next = next.filter(p => {
         const name = (p?.name || "").toLowerCase();
-        const cat = (p?.category || "").toLowerCase();
+        const cat = getNormalizedProductCategory(p).toLowerCase();
         const subCat = (p?.subCategory || "").toLowerCase();
         const target = categoryParam.toLowerCase().trim();
+        if (target.includes("bracelet")) {
+          return cat.includes("bracelet") || /\b(bracelet|wristlet|kada|bangle)\b/i.test(name);
+        }
         if (target.includes("mala") || target.includes("kantha")) {
           const isSingleBead = (/^\d+\s*mukhi/i.test(name) || /^original\s*\d+\s*mukhi/i.test(name)) && !name.includes("mala") && !name.includes("kantha") && !name.includes("bracelet") && !name.includes("108");
-          if (isSingleBead) return false;
+          if (isSingleBead || cat.includes("bracelet")) return false;
           return cat.includes("mala") || cat.includes("kantha") || subCat.includes("mala") || name.includes("mala") || name.includes("kantha") || name.includes("108");
         }
         return cat.includes(target) || subCat.includes(target) || name.includes(target);
@@ -452,27 +491,82 @@ export function Shop() {
             className="shop-sort-box" 
             initial={{ opacity: 0, x: 10 }} 
             animate={{ opacity: 1, x: 0 }}
+            style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}
           >
-            <select 
-              className="shop-sort-select" 
-              value={filter} 
-              onChange={e => setFilter(e.target.value)}
-              aria-label="Sort catalog products"
-              id="shop-sort-select"
+            <form
+              onSubmit={handleShopSearchSubmit}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "6px",
+                background: "#ffffff",
+                border: "1px solid #e0cdb8",
+                borderRadius: "10px",
+                padding: "0 10px",
+                height: "38px",
+                minWidth: "200px"
+              }}
             >
-              <option value="featured">Sort By: Featured</option>
-              <option value="price-low">Price: Low to High</option>
-              <option value="price-high">Price: High to Low</option>
-              <option value="rating">Highest Rated</option>
-              <option value="popular">Most Popular</option>
-            </select>
-            <ChevronDown size={14} className="shop-sort-icon" />
+              <Search size={14} color="#8c431f" />
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Search Rudraksha, Mala..."
+                aria-label="Search shop catalog"
+                style={{
+                  border: "none",
+                  outline: "none",
+                  background: "transparent",
+                  fontSize: "12.5px",
+                  color: "#2b170d",
+                  width: "145px"
+                }}
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchInput("");
+                    setChip("all");
+                    navigate("/shop");
+                  }}
+                  aria-label="Clear search query"
+                  style={{
+                    border: "none",
+                    background: "transparent",
+                    color: "#806f62",
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    padding: "2px"
+                  }}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </form>
+            <div style={{ position: "relative", display: "inline-flex", alignItems: "center" }}>
+              <select 
+                className="shop-sort-select" 
+                value={filter} 
+                onChange={e => setFilter(e.target.value)}
+                aria-label="Sort catalog products"
+                id="shop-sort-select"
+              >
+                <option value="featured">Sort By: Featured</option>
+                <option value="price-low">Price: Low to High</option>
+                <option value="price-high">Price: High to Low</option>
+                <option value="rating">Highest Rated</option>
+                <option value="popular">Most Popular</option>
+              </select>
+              <ChevronDown size={14} className="shop-sort-icon" />
+            </div>
           </motion.div>
         </div>
         
         {/* 4. Horizontal Category Chips */}
         <div className="shop-chips-scroll" id="shop-category-chips">
-          {CATEGORY_CHIPS.map((c, i) => {
+          {CATEGORY_CHIPS.filter((c) => c.id === "all" || chip === c.id || (chipCounts[c.id] || 0) > 0).map((c, i) => {
             const isActive = chip === c.id;
             const count = chipCounts[c.id];
             return (
@@ -687,8 +781,8 @@ export function Shop() {
               {MUKHI_GUIDE.map((m, idx) => (
                 <div key={idx} className="shop-mukhi-card compact">
                   <div className="shop-mukhi-top">
-                    <span className="shop-mukhi-badge">{m.mukhi}</span>
-                    <span className="shop-mukhi-planet">{m.planet}</span>
+                    <span className="shop-mukhi-badge">{m.mukhi}</span>{" "}
+                    <span className="shop-mukhi-planet">• {m.planet}</span>
                   </div>
                   <div className="shop-mukhi-body">
                     <h4>Deity: <span>{m.deity}</span></h4>

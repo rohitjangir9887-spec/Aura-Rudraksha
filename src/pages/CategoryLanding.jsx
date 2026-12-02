@@ -250,8 +250,28 @@ export default function CategoryLanding() {
                 </span>
               )}
               {catalogEntry.beejMantra && (
-                <span className="bg-[#fcf5ec] border border-[#f0dfcc] px-3 py-1.5 rounded-lg shadow-2xs text-[#8c3e1e] font-serif">
-                  🕉️ <strong>Mantra:</strong> {catalogEntry.beejMantra}
+                <span className="bg-[#fcf5ec] border border-[#f0dfcc] px-3 py-1.5 rounded-lg shadow-2xs text-[#8c3e1e] font-serif inline-flex items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      width: "20px",
+                      height: "20px",
+                      borderRadius: "50%",
+                      background: "#8c3e1e",
+                      color: "#fde8b7",
+                      fontSize: "12px",
+                      fontWeight: 700,
+                      fontFamily: '"Noto Sans Devanagari", Georgia, serif',
+                      lineHeight: 1,
+                      flexShrink: 0
+                    }}
+                  >
+                    ॐ
+                  </span>
+                  <strong>Mantra:</strong> {catalogEntry.beejMantra}
                 </span>
               )}
             </div>
@@ -262,7 +282,7 @@ export default function CategoryLanding() {
         {catalogEntry?.description && (
           <section className="bg-white border border-[#ebdccb] rounded-2xl p-6 sm:p-8 mb-12 shadow-xs">
             <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#2a160d] mb-3">
-              Vedic Significance & Sacred Origin
+              Vedic Significance &amp; Sacred Origin
             </h2>
             <p className="text-[#5c493d] text-base sm:text-lg leading-relaxed">
               {catalogEntry.description}
@@ -276,6 +296,13 @@ export default function CategoryLanding() {
                 </div>
               </div>
             )}
+            <div
+              role="note"
+              aria-label="Traditional spiritual wellness disclaimer"
+              className="mt-4 rounded-xl border border-[#ebdccb] bg-[#faf5ee] px-4 py-3 text-xs sm:text-[13px] text-[#5c4738] leading-relaxed"
+            >
+              <strong className="text-[#2a160d]">Traditional &amp; Spiritual Disclaimer:</strong> Descriptions of Rudraksha benefits are based on traditional Vedic scriptures, Puranas, and spiritual beliefs. Rudraksha is a sacred devotional article and is not a medical device, nor is it intended to diagnose, treat, cure, or prevent any disease or health condition. Always consult a qualified medical professional for health advice.
+            </div>
           </section>
         )}
 

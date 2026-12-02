@@ -151,6 +151,7 @@ export function App() {
           <Route path="/" element={<Home />} />
           <Route path="/shop" element={<Shop />} />
           <Route path="/wishlist" element={<Wishlist />} />
+          <Route path="/product" element={<Navigate to="/shop" replace />} />
           <Route path="/product/:id" element={<Product />} />
           <Route path="/product/:id/view" element={<Product />} />
           <Route path="/cart" element={<Cart />} />

@@ -24,6 +24,13 @@ const legacyProductRedirects = {
 };
 
 export default async function handler(req, res) {
+  const rawHost = String(req.headers?.["x-forwarded-host"] || req.headers?.host || "").toLowerCase().split(":")[0];
+  if (rawHost === "www.aurarudraksha.bond" || rawHost === "www.aurarudraksha.com" || rawHost === "aurarudraksha.com") {
+    res.statusCode = 301;
+    res.setHeader("Location", `https://aurarudraksha.bond${req.url || "/"}`);
+    return res.end();
+  }
+
   if (req.headers && req.headers["x-matched-path"]) {
     const matched = req.headers["x-matched-path"];
     if (matched && matched !== "/api/index" && matched !== "/api/index.js") {
@@ -34,7 +41,14 @@ export default async function handler(req, res) {
   }
 
   const requestPath = String(req.url || "").split("?", 1)[0];
-  const legacyTarget = legacyProductRedirects[requestPath];
+  const normalizedPath = requestPath.replace(/\/+$/, "").toLowerCase();
+  if (normalizedPath === "/product") {
+    res.statusCode = 301;
+    res.setHeader("Location", "/shop");
+    return res.end();
+  }
+
+  const legacyTarget = legacyProductRedirects[normalizedPath] || legacyProductRedirects[requestPath];
   if (legacyTarget) {
     res.statusCode = 301;
     res.setHeader("Location", legacyTarget);

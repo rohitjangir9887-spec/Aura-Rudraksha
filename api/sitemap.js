@@ -1,6 +1,6 @@
 import { connectDB, getMongoUri, isDbConnected } from "../server/config/db.js";
 import { Product } from "../server/models/Product.js";
-import { generateSitemapXml } from "../server/services/seoService.js";
+import { generateSitemapXml, getCanonicalProductSlug } from "../server/services/seoService.js";
 
 const PUBLIC_PRODUCT_FILTER = {
   $and: [
@@ -31,10 +31,12 @@ async function getPublishedCatalog() {
   const slugs = new Set();
   const mukhiNumbers = new Set();
   for (const product of products) {
-    const slug = String(product.slug || product.id || "").trim().toLowerCase();
-    if (slug) slugs.add(slug);
+    const rawSlug = String(product.slug || product.id || "").trim().toLowerCase();
+    const canonicalSlug = getCanonicalProductSlug(product).toLowerCase();
+    if (rawSlug) slugs.add(rawSlug);
+    if (canonicalSlug) slugs.add(canonicalSlug);
     const text = `${product.mukhi || ""} ${product.name || ""}`;
-    const match = text.match(/\b([1-9]|1[0-9]|20|21)\s*-?\s*mukhi\b/i);
+    const match = text.match(/(?:^|[^0-9])([1-9]|1[0-9]|20|21)\s*-?\s*mukhi\b/i);
     if (match) mukhiNumbers.add(Number(match[1]));
   }
   return { slugs, mukhiNumbers };
@@ -48,7 +50,7 @@ function filterSitemap(xml, catalog) {
       return catalog.slugs.has(slug) ? block : "";
     }
     const mukhiMatch = block.match(/<loc>https:\/\/aurarudraksha\.bond\/rudraksha\/((?:[1-9]|1[0-9]|20|21))-mukhi<\/loc>/i);
-    if (mukhiMatch) {
+    if (mukhiMatch && catalog.mukhiNumbers.size > 0) {
       return catalog.mukhiNumbers.has(Number(mukhiMatch[1])) ? block : "";
     }
     return block;

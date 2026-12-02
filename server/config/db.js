@@ -123,7 +123,24 @@ if (!global.__mongoose_listeners_attached) {
 }
 
 let catalogWarmInFlight = null;
+function isTestEnv() {
+  return Boolean(process.env.VITEST === "true" || process.env.NODE_ENV === "test");
+}
+
+export async function waitForDatabaseInit(timeoutMs = 3000) {
+  const pending = global.__db_init_promise;
+  if (!pending) return true;
+  try {
+    await Promise.race([
+      pending,
+      new Promise((resolve) => setTimeout(resolve, timeoutMs))
+    ]);
+  } catch (_) {}
+  return true;
+}
+
 export async function warmCatalogCacheFromDb() {
+  if (isTestEnv()) return false;
   if (catalogWarmInFlight) return catalogWarmInFlight;
   if (!mongoose || mongoose.connection?.readyState !== 1) return false;
   catalogWarmInFlight = (async () => {
@@ -137,7 +154,7 @@ export async function warmCatalogCacheFromDb() {
       })
         .sort({ homeOrder: 1, sortOrder: 1, displayOrder: 1, createdAt: -1 })
         .lean();
-      if (Array.isArray(publicProds)) {
+      if (Array.isArray(publicProds) && (publicProds.length > 0 || !global.__db_init_promise)) {
         inMemoryStore.products = publicProds;
         inMemoryStore.isProductsSyncedFromDb = true;
       }
@@ -170,7 +187,7 @@ export function isMemoryMongoActive() {
 }
 
 export async function getOrStartMemoryMongo() {
-  if (isVercelServerless || process.env.NODE_ENV === "production" || getMongoUri()) return null;
+  if (isVercelServerless || isTestEnv() || process.env.DISABLE_MEMORY_MONGO === "true" || getMongoUri()) return null;
   if (memoryServerInstance) return memoryServerInstance.getUri();
   if (!memoryServerStart) {
     memoryServerStart = import("mongodb-memory-server")
@@ -304,11 +321,16 @@ export async function connectDB(options = {}) {
           if (!isTestRunner) {
             if (!global.__db_init_triggered) {
               global.__db_init_triggered = true;
-              import("../services/dbInitService.js").then(({ ensureDatabaseInitialized }) => {
-                ensureDatabaseInitialized()
-                  .then(() => warmCatalogCacheFromDb())
-                  .catch(err => console.warn("⚠️ [DB Init Error]:", err?.message));
-              }).catch(() => {});
+              global.__db_init_promise = import("../services/dbInitService.js")
+                .then(({ ensureDatabaseInitialized }) => ensureDatabaseInitialized())
+                .then(() => warmCatalogCacheFromDb())
+                .catch(err => console.warn("⚠️ [DB Init Error]:", err?.message))
+                .finally(() => {
+                  global.__db_init_promise = null;
+                });
+              if (isMemoryMongoActive()) {
+                await waitForDatabaseInit(4000);
+              }
             } else {
               warmCatalogCacheFromDb().catch(() => {});
             }

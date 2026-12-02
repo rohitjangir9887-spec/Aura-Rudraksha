@@ -73,13 +73,24 @@ export function createApp(options = {}) {
   const proxyHops = parseInt(process.env.TRUST_PROXY_HOPS || "1", 10);
   app.set("trust proxy", isNaN(proxyHops) ? 1 : proxyHops);
 
-  // Canonical Host Redirection Middleware
+  // Canonical Host Redirection Middleware (strict 301 to apex domain)
   app.use((req, res, next) => {
     const rawHost = req.headers["x-forwarded-host"] || req.headers.host || "";
     const host = rawHost.toLowerCase().split(":")[0];
     if (host === "www.aurarudraksha.bond" || host === "www.aurarudraksha.com" || host === "aurarudraksha.com") {
       const targetUrl = `https://aurarudraksha.bond${req.originalUrl || req.url}`;
-      return res.redirect(308, targetUrl);
+      return res.redirect(301, targetUrl);
+    }
+
+    // Redirect bare /product or /product/ to /shop with 301
+    const cleanReqPath = String(req.path || "").replace(/\/+$/, "").toLowerCase();
+    if (cleanReqPath === "/product") {
+      return res.redirect(301, "/shop");
+    }
+
+    // Enforce X-Robots-Tag noindex header on admin/control routes without leaking paths in robots.txt
+    if (cleanReqPath.startsWith("/aura-control-8740") || cleanReqPath.startsWith("/admin")) {
+      res.setHeader("X-Robots-Tag", "noindex, nofollow");
     }
     next();
   });
@@ -224,7 +235,10 @@ export function createApp(options = {}) {
   app.use("/api", async (req, res, next) => {
     if (!isDbConnected()) {
       try {
-        await connectDB();
+        await Promise.race([
+          connectDB(),
+          new Promise((resolve) => setTimeout(resolve, 3500))
+        ]);
       } catch (err) {
         console.warn("⚠️ [MongoDB] Request-time connection notice:", err?.message || err);
       }
@@ -362,9 +376,12 @@ export function createApp(options = {}) {
       }
 
       try {
-        const { html, status, redirectUrl } = await renderSsrHtml(req.path, req);
+        const { html, status, redirectUrl, seo } = await renderSsrHtml(req.path, req);
         if (status === 301 && redirectUrl) {
           return res.redirect(301, redirectUrl);
+        }
+        if (seo?.noindex || status === 404) {
+          res.setHeader("X-Robots-Tag", "noindex, nofollow");
         }
         res.setHeader("Content-Type", "text/html; charset=utf-8");
         res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");

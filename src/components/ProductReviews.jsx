@@ -528,12 +528,12 @@ export function ProductReviews({ product, isPreview = false, previewSettings = n
         {/* 3. REVIEW TITLE & COUNT */}
         <div className="aura-review-tabs-wrapper" style={{ marginBottom: "16px" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
-            <h3 style={{ fontSize: "18px", fontWeight: "700", color: "#1f2937", margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
+            <h2 style={{ fontSize: "18px", fontWeight: "700", color: "#1f2937", margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
               <span>Customer & Devotee Reviews</span>
               <span style={{ fontSize: "13px", fontWeight: "600", padding: "2px 8px", background: "#f3f4f6", color: "#6b7280", borderRadius: "12px" }}>
                 {filteredReviews.length}
               </span>
-            </h3>
+            </h2>
           </div>
         </div>
 
@@ -731,7 +731,7 @@ export function ProductReviews({ product, isPreview = false, previewSettings = n
 
                   {/* Review Title */}
                   {rev.title && (
-                    <h4 className="aura-card-review-title">{rev.title}</h4>
+                    <h3 className="aura-card-review-title">{rev.title}</h3>
                   )}
 
                   {/* Review Text */}

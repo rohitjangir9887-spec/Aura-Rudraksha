@@ -1,6 +1,6 @@
 import { getProductPrimaryImage, getProductGalleryImages, getOptimizedImageUrl, markProxyFailed } from "../lib/imageUtils";
 import { OptimizedImage } from "./OptimizedImage";
-import { getProductRoute, getProductRouteId } from "../lib/routes";
+import { getProductRoute, getProductRouteId, cleanProductDisplayName, getNormalizedProductCategory } from "../lib/routes";
 import { prefetchRoute, prefetchPath } from "../lib/prefetchRoutes";
 import React, { useState, useRef, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
@@ -73,6 +73,9 @@ function ProductCardComponent({ p, onAdd, isShop = false }) {
   const safeImgIdx = selectedImgIdx < images.length ? selectedImgIdx : 0;
   const rawDisplayImage = images[safeImgIdx] || images[0] || "/images/placeholder.svg";
   const cardImgWidth = (typeof window !== "undefined" && window.innerWidth < 640) ? 360 : 440;
+  const displayName = cleanProductDisplayName(p?.name);
+  const displayCategory = getNormalizedProductCategory(p);
+  const reviewCount = Number(p?.reviews !== undefined && p?.reviews !== null ? p.reviews : (p?.reviewCount !== undefined ? p.reviewCount : 0)) || 0;
   const discount = pct(p);
   const isOutOfStock = p?.stock === 0 || p?.status === "Out of Stock";
 
@@ -133,7 +136,7 @@ function ProductCardComponent({ p, onAdd, isShop = false }) {
       fallbackAddToCart(targetId, 1);
     }
     setAdded(true);
-    emitToast(`${p.name} added to cart`, "success");
+    emitToast(`${displayName} added to cart`, "success");
     setTimeout(() => {
       setAdded(false);
     }, 1800);
@@ -142,7 +145,7 @@ function ProductCardComponent({ p, onAdd, isShop = false }) {
   const handleToggleWishlist = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    toggleWishlist(productId || p?.id || p?._id, p.name);
+    toggleWishlist(productId || p?.id || p?._id, displayName);
   };
 
   const handleSelectImage = (e, idx) => {
@@ -203,7 +206,7 @@ function ProductCardComponent({ p, onAdd, isShop = false }) {
           >
             <OptimizedImage 
               src={rawDisplayImage} 
-              alt={p.name}
+              alt={displayName}
               width={cardImgWidth}
               quality={80}
               className="aura-card-img"
@@ -308,7 +311,7 @@ function ProductCardComponent({ p, onAdd, isShop = false }) {
       <div className="aura-card-body">
         <div>
           {/* Category Tag */}
-          {p.category && (
+          {displayCategory && (
             <div className="aura-card-category-row" style={{ marginBottom: "4px" }}>
               <span style={{
                 fontSize: "11px",
@@ -321,7 +324,7 @@ function ProductCardComponent({ p, onAdd, isShop = false }) {
                 display: "inline-block",
                 letterSpacing: "0.2px"
               }}>
-                {p.category}
+                {displayCategory}
               </span>
             </div>
           )}
@@ -335,17 +338,24 @@ function ProductCardComponent({ p, onAdd, isShop = false }) {
               onClick={() => { if (db.cacheProduct) db.cacheProduct(p); }}
               style={{ color: "inherit", textDecoration: "none" }}
             >
-              {p.name}
+              {displayName}
             </Link>
           </h3>
 
           {/* Rating & Sales */}
           <div className="aura-card-rating-row" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "4px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-              <Star size={12} fill="#b45309" color="#b45309" />
-              <span>{typeof p.rating === "number" ? p.rating.toFixed(1) : (p.rating || "4.9")}</span>
-              <span className="aura-card-reviews-count">({p.reviews !== undefined && p.reviews !== null ? p.reviews : (p.reviewCount !== undefined ? p.reviewCount : 0)})</span>
-            </div>
+            {reviewCount > 0 ? (
+              <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                <Star size={12} fill="#b45309" color="#b45309" />
+                <span>{typeof p.rating === "number" ? p.rating.toFixed(1) : (p.rating || "4.9")}</span>
+                <span className="aura-card-reviews-count">({reviewCount})</span>
+              </div>
+            ) : (
+              <div style={{ display: "inline-flex", alignItems: "center", gap: "4px", color: "#166534", fontSize: "11px", fontWeight: 600 }}>
+                <ShieldCheck size={12} color="#15803d" />
+                <span>Lab Certified</span>
+              </div>
+            )}
             {(p.totalSold || (p.salesCount && p.salesCount > 0)) && (
               <span style={{ fontSize: "11px", fontWeight: "600", color: "#9a3412", background: "#fff7ed", border: "1px solid #fed7aa", padding: "1px 6px", borderRadius: "10px", display: "inline-flex", alignItems: "center", gap: "2px" }}>
                 🔥 {p.totalSold || `${p.salesCount}+ Sold`}

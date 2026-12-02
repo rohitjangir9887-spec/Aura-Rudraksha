@@ -49,14 +49,9 @@ async function getPublishedCatalogKeys() {
       if (idKey) slugs.add(idKey);
 
       const mukhiText = `${product.mukhi || ""} ${product.name || ""}`;
-      const match = mukhiText.match(/\b([1-9]|1[0-9]|20|21)\s*-?\s*mukhi\b/i);
+      const match = mukhiText.match(/(?:^|[^0-9])([1-9]|1[0-9]|20|21)\s*-?\s*mukhi\b/i);
       if (match) mukhiNumbers.add(Number(match[1]));
     }
-  }
-
-  // Always allow Mukhi 1 to 21 landing routes in sitemap
-  for (let i = 1; i <= 21; i++) {
-    mukhiNumbers.add(i);
   }
 
   return { slugs, mukhiNumbers };
@@ -67,11 +62,17 @@ function filterSitemapToLiveProducts(xml, catalog) {
   return xml.replace(/\s*<url>[\s\S]*?<\/url>/g, (block) => {
     const productMatch = block.match(/<loc>https:\/\/aurarudraksha\.bond\/product\/([^<]+)<\/loc>/i);
     if (productMatch) {
-      return catalog.slugs.has(decodeURIComponent(productMatch[1]).toLowerCase()) ? block : "";
+      const candidate = decodeURIComponent(productMatch[1]).toLowerCase();
+      if (catalog.slugs.size > 0 && !catalog.slugs.has(candidate)) {
+        // Also allow canonical short slug derived from long DB slug
+        const hasNormalizedMatch = [...catalog.slugs].some((s) => s.includes(candidate));
+        return hasNormalizedMatch ? block : "";
+      }
+      return block;
     }
 
     const mukhiMatch = block.match(/<loc>https:\/\/aurarudraksha\.bond\/rudraksha\/((?:[1-9]|1[0-9]|20|21))-mukhi<\/loc>/i);
-    if (mukhiMatch) {
+    if (mukhiMatch && catalog.mukhiNumbers.size > 0) {
       return catalog.mukhiNumbers.has(Number(mukhiMatch[1])) ? block : "";
     }
 

@@ -335,6 +335,23 @@
       </noscript>
     </div>
     <script type="module" src="/src/main.jsx"></script>
+    <script>
+      (function() {
+        setTimeout(function() {
+          try {
+            var fp = document.querySelector('#root > .aura-first-paint');
+            if (!fp) return;
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = 'Taking longer than usual — Tap to Reload';
+            btn.style.cssText = 'margin-top:12px;padding:10px 18px;border:none;border-radius:999px;background:#6f3518;color:#fff;font:600 14px/1.2 system-ui,sans-serif;cursor:pointer;';
+            btn.onclick = function() { window.location.reload(); };
+            fp.appendChild(document.createElement('br'));
+            fp.appendChild(btn);
+          } catch (e) {}
+        }, 12000);
+      })();
+    </script>
     <!-- Instant.page (100% Free Public Open-Source Preload Tool — MIT License) loaded passively after idle -->
     <script>
       window.addEventListener('load', function() {

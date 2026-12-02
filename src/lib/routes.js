@@ -336,6 +336,53 @@ export function areProductAndTargetCompatible(product, targetRaw = "", strippedR
   return true;
 }
 
+const CLIENT_LEGACY_SHORT_SLUGS = {
+  "premium-1-mukhi-rudraksha-authentic-lab-certified-aura-rudraksha": "1-mukhi-rudraksha",
+  "2-mukhi-rudraksha-authentic-lab-certified-bead-aura-rudraksha": "2-mukhi-rudraksha",
+  "3-mukhi-rudraksha-nepali-original-3-mukhi-rudraksha": "3-mukhi-rudraksha",
+  "4-mukhi-rudraksha-nepali-authentic-lab-certified-aura-rudraksha": "4-mukhi-rudraksha",
+  "5-mukhi-rudraksha-nepali-original-lab-certified-buy-online": "5-mukhi-rudraksha",
+  "buy-original-5-mukhi-rudraksha-nepali-online-lab-certified": "5-mukhi-rudraksha",
+  "buy-original-6-mukhi-rudraksha-nepali-online-lab-certified": "6-mukhi-rudraksha",
+  "buy-original-7-mukhi-rudraksha-nepali-online-lab-certified": "7-mukhi-rudraksha",
+  "buy-original-8-mukhi-rudraksha-nepali-online-lab-certified": "8-mukhi-rudraksha",
+  "buy-original-9-mukhi-rudraksha-nepali-online-lab-certified": "9-mukhi-rudraksha",
+  "buy-original-10-mukhi-rudraksha-nepali-online-lab-certified": "10-mukhi-rudraksha",
+  "buy-original-11-mukhi-rudraksha-nepali-online-lab-certified": "11-mukhi-rudraksha",
+  "buy-original-12-mukhi-rudraksha-nepali-online-lab-certified": "12-mukhi-rudraksha",
+  "buy-original-13-mukhi-rudraksha-nepali-online-lab-certified": "13-mukhi-rudraksha",
+  "buy-original-14-mukhi-rudraksha-nepali-online-lab-certified": "14-mukhi-rudraksha"
+};
+
+export function normalizeCanonicalProductSlug(rawSlug) {
+  const s = String(rawSlug || "").trim().toLowerCase();
+  if (!s) return "";
+  if (CLIENT_LEGACY_SHORT_SLUGS[s]) return CLIENT_LEGACY_SHORT_SLUGS[s];
+  return s
+    .replace(/^(?:buy-original-|buy-authentic-|buy-|premium-)+/i, "")
+    .replace(/(?:-nepali-original-lab-certified-buy-online|-nepali-online-lab-certified|-authentic-lab-certified-bead-aura-rudraksha|-nepali-authentic-lab-certified-aura-rudraksha|-authentic-lab-certified-aura-rudraksha|-lab-certified-buy-online|-buy-online|-online-lab-certified|-aura-rudraksha)+$/i, "")
+    .replace(/^-+|-+$/g, "");
+}
+
+export function cleanProductDisplayName(name) {
+  const raw = String(name || "").trim();
+  if (!raw) return "Authentic Sacred Rudraksha";
+  if (/^\d{1,2}$/.test(raw)) return `${raw} Mukhi Rudraksha`;
+  return raw
+    .replace(/\s*\|\s*(?:buy\s+online|online|aura\s+rudraksha|lab\s+certified|best\s+price).*$/i, "")
+    .replace(/\s*[-—–]\s*buy\s+online.*$/i, "")
+    .trim();
+}
+
+export function getNormalizedProductCategory(product) {
+  if (!product) return "";
+  const name = String(product.name || "");
+  if (/\b(bracelet|wristlet|kada|bangle)\b/i.test(name)) {
+    return "Bracelets";
+  }
+  return String(product.category || "").trim();
+}
+
 /**
  * Standardize product ID extraction for routing.
  * Checks slug (if healthy and consistent with product name), id, _id, productId to find the appropriate route identifier.
@@ -343,7 +390,7 @@ export function areProductAndTargetCompatible(product, targetRaw = "", strippedR
 export const getProductRouteId = (product) => {
   if (!product) return "";
   if (product.slug && isProductSlugHealthy(product)) {
-    return product.slug;
+    return normalizeCanonicalProductSlug(product.slug) || product.slug;
   }
   return product.id || product._id || product.productId || slugifyProductName(product.name) || product.slug || "";
 };

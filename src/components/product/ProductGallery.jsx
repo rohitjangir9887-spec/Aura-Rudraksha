@@ -96,18 +96,20 @@ export function ProductGallery({ product, isWishlisted, onToggleWishlist }) {
     setHeroFallbackMode("optimized");
   }, [currentImg]);
 
-  // Preload secondary images smoothly in background without locking network thread
+  // Preload all gallery images immediately so switching or scrolling to 5th/6th tiles never shows blank
   useEffect(() => {
-    if (!images || images.length <= 1) return;
-    const timer = setTimeout(() => {
-      images.slice(1).forEach(src => {
-        if (src && typeof src === "string") {
-          const img = new Image();
-          img.src = src;
+    if (!images || images.length <= 1 || typeof Image === "undefined") return;
+    images.forEach((src) => {
+      if (src && typeof src === "string") {
+        const optUrl = getOptimizedImageUrl(src, { width: 800, quality: 84 });
+        const img = new Image();
+        img.src = optUrl || src;
+        if (optUrl && optUrl !== src) {
+          const thumb = new Image();
+          thumb.src = getOptimizedImageUrl(src, { width: 160, quality: 75 }) || src;
         }
-      });
-    }, 400);
-    return () => clearTimeout(timer);
+      }
+    });
   }, [images]);
 
   const handlePrev = (e) => {
@@ -187,15 +189,9 @@ export function ProductGallery({ product, isWishlisted, onToggleWishlist }) {
 
   return (
     <div className="aura-product-gallery-wrapper">
-      {/* Main Image Frame */}
-      <div 
-        className="aura-gallery-main-frame"
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        id="aura-main-image-frame"
-      >
-        {/* Badges Overlay */}
-        <div className="aura-gallery-badges">
+      {/* Badges Bar placed cleanly above image frame so ribbons never cover product seals */}
+      {(discountPct > 0 || (product.badge && !product.customOffer)) && (
+        <div className="aura-gallery-badges-bar">
           {product.badge && !product.customOffer && (
             <span className="aura-gallery-badge primary">
               <Sparkles size={11} /> {product.badge}
@@ -208,6 +204,15 @@ export function ProductGallery({ product, isWishlisted, onToggleWishlist }) {
           )}
           <OfferBadge product={product} variant="image" />
         </div>
+      )}
+
+      {/* Main Image Frame */}
+      <div 
+        className="aura-gallery-main-frame"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        id="aura-main-image-frame"
+      >
 
         {/* Wishlist Button */}
         <button
@@ -337,8 +342,9 @@ export function ProductGallery({ product, isWishlisted, onToggleWishlist }) {
                 <OptimizedImage
                   src={imgUrl}
                   alt={`${product.name} thumbnail ${idx + 1}`}
-                  width={120}
-                  quality={70}
+                  width={160}
+                  quality={75}
+                  priority={true}
                 />
               </button>
             );

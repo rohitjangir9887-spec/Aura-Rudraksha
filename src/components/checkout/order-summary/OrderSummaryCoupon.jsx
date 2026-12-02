@@ -106,16 +106,19 @@ export function OrderSummaryCoupon({
             <button
               type="submit"
               id="btn-summary-apply-coupon"
+              disabled={!couponInput.trim()}
+              aria-disabled={!couponInput.trim()}
               style={{
-                background: "#7c3114",
+                background: !couponInput.trim() ? "#c7b6a8" : "#7c3114",
                 color: "#ffffff",
                 border: "none",
                 borderRadius: "8px",
                 padding: "8px 16px",
                 fontSize: "12.5px",
                 fontWeight: "700",
-                cursor: "pointer",
-                transition: "background 0.2s ease",
+                cursor: !couponInput.trim() ? "not-allowed" : "pointer",
+                opacity: !couponInput.trim() ? 0.65 : 1,
+                transition: "background 0.2s ease, opacity 0.2s ease",
                 whiteSpace: "nowrap"
               }}
             >

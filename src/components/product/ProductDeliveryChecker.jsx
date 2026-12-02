@@ -173,7 +173,7 @@ export function ProductDeliveryChecker({ freeShippingThreshold = 0, productShipp
         </div>
         <div style={{ flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <h4 className="delivery-title">Delivery &amp; Pincode Check</h4>
+            <h2 className="delivery-title">Delivery &amp; Pincode Check</h2>
             {savedAddress && (
               <button
                 type="button"

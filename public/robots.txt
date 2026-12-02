@@ -22,7 +22,6 @@ Disallow: /auth/
 Disallow: /profile
 Disallow: /wishlist
 Disallow: /customer
-Disallow: /aura-control-8740
 Disallow: /api/
 
 Sitemap: https://aurarudraksha.bond/sitemap.xml

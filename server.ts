@@ -6,13 +6,63 @@ import { createServer as createViteServer } from "vite";
 import { createApp } from "./server/app.js";
 import { connectDB } from "./server/config/db.js";
 import { reconcileAllOrders } from "./server/services/orderReconciliationService.js";
-import { renderSsrHtml } from "./server/services/seoService.js";
+import { renderSsrHtml, getHtmlTemplate } from "./server/services/seoService.js";
 import { buildStoreRagIndex } from "./server/services/ragService.js";
 import dotenv from "dotenv";
 
 dotenv.config();
 
-async function safeInjectSeo(html: string, reqPath: string, req: express.Request): Promise<{ html: string; status: number }> {
+// Prevent transient async network/DB rejections from crashing the live HTTP server process
+if (!(globalThis as any).__aura_process_guards_attached) {
+  (globalThis as any).__aura_process_guards_attached = true;
+  process.on("unhandledRejection", (reason: any) => {
+    console.warn("[Server Unhandled Rejection Notice]:", reason?.message || reason);
+  });
+  process.on("uncaughtException", (err: any) => {
+    console.error("[Server Uncaught Exception Notice]:", err?.message || err);
+  });
+}
+
+const NO_HMR_VITE_CLIENT_SHIM = `
+const sheetsMap = new Map();
+export function updateStyle(id, content) {
+  if (typeof document === "undefined") return;
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement("style");
+    style.setAttribute("type", "text/css");
+    style.setAttribute("data-vite-dev-id", id);
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  }
+  style.textContent = content;
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    style.remove();
+    sheetsMap.delete(id);
+  }
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    decline() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {}
+  };
+}
+export function injectQuery(url) { return url; }
+export class ErrorOverlay {}
+`;
+
+async function safeInjectSeo(html: string, reqPath: string, req: express.Request): Promise<{ html: string; status: number; redirectUrl?: string; seo?: any }> {
   try {
     return await Promise.race([
       renderSsrHtml(reqPath, req, html),
@@ -33,6 +83,14 @@ async function startServer() {
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false, ws: false },
       appType: "spa",
+    });
+
+    // Serve a clean no-HMR shim for /@vite/client so CSS modules inject styles
+    // without attempting a WebSocket connection to port 24678
+    app.get("/@vite/client", (_req, res) => {
+      res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache");
+      return res.status(200).send(NO_HMR_VITE_CLIENT_SHIM);
     });
 
     // Intercept HTML navigation requests and crawlers (WhatsApp, Facebook, Googlebot)
@@ -56,9 +114,15 @@ async function startServer() {
       try {
         const rawTemplate = await fs.promises.readFile(path.join(process.cwd(), "index.html"), "utf-8");
         let transformedHtml = await vite.transformIndexHtml(req.originalUrl || req.url, rawTemplate);
-        // Remove @vite/client in no-HMR preview environments so the browser never tries to open a WebSocket to port 24678
-        transformedHtml = transformedHtml.replace(/<script\s+type=["']module["']\s+src=["']\/@vite\/client["']><\/script>\s*/gi, "");
-        const { html, status } = await safeInjectSeo(transformedHtml, req.path, req);
+        // Remove @vite/client script tag in no-HMR preview environments
+        transformedHtml = transformedHtml.replace(/<script\b[^>]*src=["']\/@vite\/client["'][^>]*><\/script>\s*/gi, "");
+        const { html, status, redirectUrl, seo } = await safeInjectSeo(transformedHtml, req.path, req);
+        if (status === 301 && redirectUrl) {
+          return res.redirect(301, redirectUrl);
+        }
+        if (seo?.noindex || status === 404) {
+          res.setHeader("X-Robots-Tag", "noindex, nofollow");
+        }
         res.setHeader("Content-Type", "text/html; charset=utf-8");
         res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
         return res.status(status).send(html);
@@ -79,7 +143,12 @@ async function startServer() {
       }, 50);
     }
   } else {
-    const distPath = path.join(process.cwd(), "dist");
+    const distCandidates = [
+      path.join(process.cwd(), "dist"),
+      ...(typeof __dirname !== "undefined" ? [__dirname, path.resolve(__dirname, "..", "dist")] : [])
+    ];
+    const distPath = distCandidates.find((d) => fs.existsSync(path.join(d, "index.html"))) || path.join(process.cwd(), "dist");
+
     app.use(express.static(distPath, {
       index: false, // Let GET / fall through to safeInjectSeo so Homepage always has dynamic SEO & JSON-LD
       maxAge: '7d', // Cache static assets for 7 days
@@ -108,20 +177,28 @@ async function startServer() {
       try {
         if (!cachedDistHtml) {
           const distHtmlPath = path.join(distPath, "index.html");
-          const fallbackHtmlPath = path.join(process.cwd(), "index.html");
-          cachedDistHtml = await fs.promises.readFile(
-            fs.existsSync(distHtmlPath) ? distHtmlPath : fallbackHtmlPath,
-            "utf-8"
-          );
+          cachedDistHtml = fs.existsSync(distHtmlPath)
+            ? await fs.promises.readFile(distHtmlPath, "utf-8")
+            : getHtmlTemplate();
         }
-        const { html, status } = await safeInjectSeo(cachedDistHtml, req.path, req);
+        const { html, status, redirectUrl, seo } = await safeInjectSeo(cachedDistHtml, req.path, req);
+        if (status === 301 && redirectUrl) {
+          return res.redirect(301, redirectUrl);
+        }
+        if (seo?.noindex || status === 404) {
+          res.setHeader("X-Robots-Tag", "noindex, nofollow");
+        }
         res.setHeader("Content-Type", "text/html; charset=utf-8");
         res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
         return res.status(status).send(html);
       } catch (err) {
         console.warn("[Prod SEO HTML Fallback Notice]:", err);
         const distHtmlPath = path.join(distPath, "index.html");
-        res.sendFile(fs.existsSync(distHtmlPath) ? distHtmlPath : path.join(process.cwd(), "index.html"));
+        if (fs.existsSync(distHtmlPath)) {
+          return res.sendFile(distHtmlPath);
+        }
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        return res.status(200).send(getHtmlTemplate());
       }
     });
   }
@@ -133,16 +210,19 @@ async function startServer() {
   // Attempt database connection in background & warm up RAG index + public trends
   connectDB()
     .then(() => {
-      reconcileAllOrders();
+      reconcileAllOrders().catch(() => {});
       buildStoreRagIndex(true).catch((err) => {
         console.warn("[RAG Warmup] Startup training notice:", err?.message || err);
       });
     })
     .catch((err) => {
       console.warn("MongoDB initial connection attempt completed with notice:", err?.message || err);
-      reconcileAllOrders();
+      reconcileAllOrders().catch(() => {});
       buildStoreRagIndex(true).catch(() => {});
     });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error("Failed to start Aura Rudraksha server:", err);
+  process.exit(1);
+});

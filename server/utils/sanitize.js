@@ -144,6 +144,10 @@ export function toPublicProductDTO(doc) {
     cleaned.img = (Array.isArray(cleaned.images) && cleaned.images[0]) || "/images/placeholder.svg";
   }
 
+  if (typeof cleaned.name === "string" && /\b(bracelet|wristlet|kada|bangle)\b/i.test(cleaned.name)) {
+    cleaned.category = "Bracelets";
+  }
+
   return cleaned;
 }
 

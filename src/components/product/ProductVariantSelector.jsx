@@ -213,10 +213,10 @@ export function ProductVariantSelector({
             <div className="aura-natural-spec-chip">
               <div className="spec-icon-box">💎</div>
               <div className="spec-text-box">
-                <span className="spec-title">100% NATURAL SPHATIK (QUARTZ) SPECIFICATION</span>
-                <span className="spec-desc">
+                <div className="spec-title">100% NATURAL SPHATIK (QUARTZ) SPECIFICATION{" "}</div>
+                <div className="spec-desc">
                   <strong>{product.size || "108+1 Knotted Beads (6–8 mm)"}</strong> • Certified Natural Quartz • Calming Bio-Resonance
-                </span>
+                </div>
               </div>
             </div>
           );
@@ -233,10 +233,10 @@ export function ProductVariantSelector({
             <div className="aura-natural-spec-chip">
               <div className="spec-icon-box">📿</div>
               <div className="spec-text-box">
-                <span className="spec-title">{specTitle}</span>
-                <span className="spec-desc">
+                <div className="spec-title">{specTitle}{" "}</div>
+                <div className="spec-desc">
                   <strong>{specSize}</strong> • 100% Genuine, Natural &amp; Energized
-                </span>
+                </div>
               </div>
             </div>
           );
@@ -247,10 +247,10 @@ export function ProductVariantSelector({
             <div className="aura-natural-spec-chip">
               <div className="spec-icon-box">📿</div>
               <div className="spec-text-box">
-                <span className="spec-title">SACRED JAPA &amp; MEDITATION MALA SPECIFICATION</span>
-                <span className="spec-desc">
+                <div className="spec-title">SACRED JAPA &amp; MEDITATION MALA SPECIFICATION{" "}</div>
+                <div className="spec-desc">
                   <strong>{product.size || "108+1 Consecrated Beads"}</strong> • Traditional Hand-Knotted • Pre-Energized
-                </span>
+                </div>
               </div>
             </div>
           );

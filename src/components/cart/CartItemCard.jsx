@@ -171,10 +171,14 @@ export function CartItemCard({
               ? "Indonesian Origin"
               : "Nepal Origin"}
           </span>
+          {" "}
           <span aria-hidden="true">·</span>
+          {" "}
           <span>{product.category || "Original Rudraksha"}</span>
+          {" "}
           <span aria-hidden="true">·</span>
-          <span style={{ color: "#166534", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: "2px" }}>
+          {" "}
+          <span style={{ color: "#166534", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: "3px" }}>
             <ShieldCheck size={11} /> Lab-Certified
           </span>
         </div>

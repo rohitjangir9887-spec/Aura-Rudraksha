@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 import { Product } from "../models/Product.js";
 import { Media } from "../models/Media.js";
 import { deleteFromPcloud } from "../services/pcloudService.js";
-import { connectDB, isDbConnected } from "../config/db.js";
+import { connectDB, isDbConnected, waitForDatabaseInit } from "../config/db.js";
 import { pickFields, removeMongoInternals, toPublicProductDTO } from "../utils/sanitize.js";
 import { isAdminUser, hasAdminRole } from "../middleware/auth.js";
 import { invalidateRagCache } from "../services/ragService.js";
@@ -303,6 +303,8 @@ export async function getProducts(req, res, next, publicCatalog = false) {
       });
     }
 
+    await waitForDatabaseInit(2500);
+
     let filter = {};
 
     if (isAdmin) {
@@ -353,7 +355,7 @@ export async function getProducts(req, res, next, publicCatalog = false) {
     const productsWithUpdatedSales = await applyDailySalesIncrement(products);
     const sanitizedProducts = toPublicProductDTO(productsWithUpdatedSales);
 
-    if (!isAdmin && !isNoCache && !req.query.status && !req.query.category && !searchQuery) {
+    if (!isAdmin && !isNoCache && !req.query.status && !req.query.category && !searchQuery && sanitizedProducts.length > 0) {
       publicProductsCache = sanitizedProducts;
       publicProductsCacheExpiry = Date.now() + 3000;
     }

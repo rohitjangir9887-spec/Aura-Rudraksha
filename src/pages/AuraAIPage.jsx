@@ -87,7 +87,10 @@ export function AuraAIPage() {
   const [showVedicToolsModal, setShowVedicToolsModal] = useState(false);
   const [vedicToolsTab, setVedicToolsTab] = useState("milan");
   const [showBirthForm, setShowBirthForm] = useState(false);
-  const [isKundliCardCollapsed, setIsKundliCardCollapsed] = useState(() => Boolean(auraChatStore.hasUserMessages("panditji")));
+  const [isKundliCardCollapsed, setIsKundliCardCollapsed] = useState(() => {
+    const verified = auraChatStore.getVerifiedBirthDetails();
+    return Boolean((verified && verified.dob) || auraChatStore.hasUserMessages("panditji"));
+  });
   const birthDetailsClearedRef = useRef(false);
   const [birthForm, setBirthForm] = useState({
     name: "",

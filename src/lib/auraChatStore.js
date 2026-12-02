@@ -307,42 +307,30 @@ export const auraChatStore = {
       const cleanPlace = String(profile.birthPlace || profile.place || "").trim();
       const cleanDob = String(profile.dob).trim();
 
-      const matchingExisting = existingList.find(
-        (k) =>
-          (profile.id && k.id === profile.id) ||
-          (k.dob === cleanDob &&
-            ((k.name || "").trim().toLowerCase() === cleanName.toLowerCase() ||
-              (k.name || "").trim().toLowerCase() === "devotee"))
-      );
+      const existingMatch = profile.id ? existingList.find(k => k.id === profile.id) : null;
 
       const newProf = {
-        id: profile.id || matchingExisting?.id || `prof_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        id: profile.id || existingMatch?.id || `prof_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         name: cleanName,
         dob: cleanDob,
         birthTime: cleanTime,
         time: cleanTime,
         birthPlace: cleanPlace,
         place: cleanPlace,
-        concern: profile.concern || matchingExisting?.concern || "all",
-        relation: profile.relation || matchingExisting?.relation || "Self",
-        savedAt: new Date().toISOString()
+        concern: profile.concern || existingMatch?.concern || "all",
+        relation: profile.relation || existingMatch?.relation || "Self",
+        savedAt: existingMatch?.savedAt || new Date().toISOString()
       };
 
       const updated = [
         newProf,
-        ...existingList.filter((k) => {
-          if (k.id === newProf.id) return false;
-          if (k.dob === newProf.dob && (k.name || "").trim().toLowerCase() === newProf.name.toLowerCase()) return false;
-          if (k.dob === newProf.dob && (k.name || "").trim().toLowerCase() === "devotee" && newProf.name.toLowerCase() !== "devotee") return false;
-          return true;
-        })
+        ...existingList.filter(k => k.id !== newProf.id)
       ].slice(0, 30);
 
       localStorage.setItem(kundaliKey, JSON.stringify(updated));
 
-      // Keep activeBirthDetails in sync if it shares the same DOB or is empty
       const currentActive = this.getVerifiedBirthDetails();
-      if (!currentActive || currentActive.dob === newProf.dob || currentActive.id === newProf.id) {
+      if (!currentActive || currentActive.id === newProf.id || currentActive.dob === newProf.dob) {
         localStorage.setItem(`aura_ai_birth_details_${uid}`, JSON.stringify(newProf));
         window.dispatchEvent(new CustomEvent("aura_ai_birth_details_updated", { detail: { uid, details: newProf } }));
       }

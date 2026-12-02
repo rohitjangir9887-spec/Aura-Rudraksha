@@ -1,12 +1,12 @@
 import { getProductPrimaryImage, getProductGalleryImages, getOptimizedImageUrl } from "../lib/imageUtils";
-import { getProductRoute, getProductRouteId, areProductAndTargetCompatible, isProductSlugHealthy } from "../lib/routes";
+import { getProductRoute, getProductRouteId, areProductAndTargetCompatible, isProductSlugHealthy, cleanProductDisplayName, getNormalizedProductCategory } from "../lib/routes";
 import { safePrice } from "../lib/productHelper";
 import React, { useState, useEffect, useRef } from "react";
 import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { 
   Star, Share2, AlertCircle, ChevronRight, ChevronLeft, Sparkles, ArrowRight, Loader2,
-  MessageCircle, Copy, Check
+  MessageCircle, Copy, Check, ShieldCheck
 } from "lucide-react";
 import { Shell } from "../components/Shell";
 import { useCart } from "../hooks/useCart";
@@ -34,6 +34,41 @@ import { FrequentlyBoughtTogether } from "../components/product/FrequentlyBought
 
 import "../components/product/ProductPage.css";
 import "../components/RichTextEditor.css";
+
+function formatCleanSpiritualSummary(product) {
+  const rawHighlight = String(product?.highlight || "").trim();
+  const rawDesc = String(product?.description || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const isTruncated = /(?:\.{2,}|…)$/.test(rawHighlight);
+
+  if (rawHighlight && !isTruncated) {
+    return rawHighlight;
+  }
+
+  if (rawDesc) {
+    const firstSentenceMatch = rawDesc.match(/^(.{30,220}?[.।!?])(?:\s|$)/);
+    if (firstSentenceMatch && firstSentenceMatch[1]) {
+      return firstSentenceMatch[1].trim();
+    }
+    if (rawDesc.length <= 220) {
+      return rawDesc;
+    }
+    const wordSafe = rawDesc.slice(0, 200).replace(/\s+\S*$/, "").replace(/[,;:\-–—]+$/, "");
+    if (wordSafe.length >= 25) {
+      return `${wordSafe}.`;
+    }
+  }
+
+  if (rawHighlight) {
+    const cleaned = rawHighlight
+      .replace(/(?:\.{2,}|…)+$/, "")
+      .replace(/\s+\S{1,4}$/, "")
+      .replace(/[,;:\-–—]+$/, "")
+      .trim();
+    return cleaned ? `${cleaned}.` : "";
+  }
+
+  return "";
+}
 
 export function Product() {
   const { id } = useParams();
@@ -706,16 +741,16 @@ function ProductDetail({ id }) {
                 <Link to="/">Home</Link>
                 <span className="aura-bc-sep">/</span>
                 <Link to="/shop">Shop</Link>
-                {p.category && (
+                {getNormalizedProductCategory(p) && (
                   <span className="aura-bc-cat" style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
                     <span className="aura-bc-sep">/</span>
-                    <Link to={`/shop?category=${encodeURIComponent(p.category)}`}>
-                      {p.category}
+                    <Link to={`/shop?category=${encodeURIComponent(getNormalizedProductCategory(p))}`}>
+                      {getNormalizedProductCategory(p)}
                     </Link>
                   </span>
                 )}
                 <span className="aura-bc-sep">/</span>
-                <span className="aura-bc-current">{p.name}</span>
+                <span className="aura-bc-current">{cleanProductDisplayName(p.name)}</span>
               </nav>
             </div>
 
@@ -795,16 +830,16 @@ function ProductDetail({ id }) {
               {/* Category / Sacred Bead Badge */}
               <div className="aura-pdp-category-tag">
                 <Sparkles size={12} />
-                <span>{p.category || "Authentic Rudraksha"}</span>
+                <span>{getNormalizedProductCategory(p) || "Authentic Rudraksha"}</span>
               </div>
 
               {/* Product Title */}
-              <h1 className="aura-pdp-title">{p.name}</h1>
+              <h1 className="aura-pdp-title">{cleanProductDisplayName(p.name)}</h1>
 
               {/* Short Spiritual Summary / Highlight */}
-              {p.highlight && (
+              {formatCleanSpiritualSummary(p) && (
                 <p className="aura-pdp-spiritual-summary">
-                  {p.highlight}
+                  {formatCleanSpiritualSummary(p)}
                 </p>
               )}
 
@@ -816,18 +851,28 @@ function ProductDetail({ id }) {
                   onClick={scrollToReviews}
                   title="View devotee reviews"
                 >
-                  <div className="aura-stars-row">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <Star
-                        key={star}
-                        size={14}
-                        fill="#c88a3d"
-                        color="#c88a3d"
-                      />
-                    ))}
-                  </div>
-                  <span className="aura-rating-score">{averageRating}</span>
-                  <span className="aura-rating-count">({reviewsCount} {reviewsCount === 1 ? "Devotee Review" : "Devotee Reviews"})</span>
+                  {reviewsCount > 0 ? (
+                    <>
+                      <div className="aura-stars-row">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <Star
+                            key={star}
+                            size={14}
+                            fill="#c88a3d"
+                            color="#c88a3d"
+                          />
+                        ))}
+                      </div>
+                      <span className="aura-rating-score">{averageRating}</span>
+                      <span className="aura-rating-count">({reviewsCount} {reviewsCount === 1 ? "Devotee Review" : "Devotee Reviews"})</span>
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck size={15} color="#15803d" />
+                      <span className="aura-rating-score" style={{ color: "#166534" }}>Lab Certified</span>
+                      <span className="aura-rating-count">• Be the first to review</span>
+                    </>
+                  )}
                 </button>
 
                 <span className="aura-pdp-sku">
@@ -994,7 +1039,7 @@ function ProductDetail({ id }) {
                 paddingBottom: "12px"
               }}>
                 <div>
-                  <h3 style={{
+                  <h2 style={{
                     fontFamily: "Playfair Display, Georgia, serif",
                     fontSize: "22px",
                     fontWeight: "700",
@@ -1002,7 +1047,7 @@ function ProductDetail({ id }) {
                     margin: 0
                   }}>
                     Explore More Sacred Beads
-                  </h3>
+                  </h2>
                   <span style={{ fontSize: "12.5px", color: "var(--aura-text-muted)" }}>
                     Ethically gathered authentic Himalayan treasures
                   </span>

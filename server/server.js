@@ -9,9 +9,11 @@ const PORT = 3000;
 const app = createApp();
 
 async function start() {
-  await connectDB();
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`✨ [Aura Rudraksha Backend] Running on http://0.0.0.0:${PORT}`);
+  });
+  connectDB().catch((err) => {
+    console.warn("MongoDB initial connection notice:", err?.message || err);
   });
 }
 

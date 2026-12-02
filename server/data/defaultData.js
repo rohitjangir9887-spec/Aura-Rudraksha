@@ -441,7 +441,7 @@ export const defaultProducts = [
     deity: "Lord Kalagni Rudra",
     rulingPlanet: "Jupiter (Guru)",
     origin: "Nepali",
-    highlight: "Authentic 5 Mukhi Rudraksha 108+1 beads mala consecrated for Shiva mantra sadhana, blood pressure balance, and inner serenity.",
+    highlight: "Authentic 5 Mukhi Rudraksha 108+1 beads mala consecrated for Shiva mantra sadhana, emotional calm, and inner serenity.",
     tags: ["5 Mukhi 108+1 Mala", "Vedic Energized", "Panchmukhi Kantha", "Lab Certified", "Daily Meditation"],
     category: "Mala",
     status: "Active",

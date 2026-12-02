@@ -1398,13 +1398,92 @@ export async function findProductForSeo(idOrSlug) {
   return null;
 }
 
+const LEGACY_LONG_PRODUCT_SLUGS = {
+  "premium-1-mukhi-rudraksha-authentic-lab-certified-aura-rudraksha": "1-mukhi-rudraksha",
+  "2-mukhi-rudraksha-authentic-lab-certified-bead-aura-rudraksha": "2-mukhi-rudraksha",
+  "3-mukhi-rudraksha-nepali-original-3-mukhi-rudraksha": "3-mukhi-rudraksha",
+  "4-mukhi-rudraksha-nepali-authentic-lab-certified-aura-rudraksha": "4-mukhi-rudraksha",
+  "5-mukhi-rudraksha-nepali-original-lab-certified-buy-online": "5-mukhi-rudraksha",
+  "buy-original-5-mukhi-rudraksha-nepali-online-lab-certified": "5-mukhi-rudraksha",
+  "buy-original-6-mukhi-rudraksha-nepali-online-lab-certified": "6-mukhi-rudraksha",
+  "buy-original-7-mukhi-rudraksha-nepali-online-lab-certified": "7-mukhi-rudraksha",
+  "buy-original-8-mukhi-rudraksha-nepali-online-lab-certified": "8-mukhi-rudraksha",
+  "buy-original-9-mukhi-rudraksha-nepali-online-lab-certified": "9-mukhi-rudraksha",
+  "buy-original-10-mukhi-rudraksha-nepali-online-lab-certified": "10-mukhi-rudraksha",
+  "buy-original-11-mukhi-rudraksha-nepali-online-lab-certified": "11-mukhi-rudraksha",
+  "buy-original-12-mukhi-rudraksha-nepali-online-lab-certified": "12-mukhi-rudraksha",
+  "buy-original-13-mukhi-rudraksha-nepali-online-lab-certified": "13-mukhi-rudraksha",
+  "buy-original-14-mukhi-rudraksha-nepali-online-lab-certified": "14-mukhi-rudraksha"
+};
+
+/**
+ * Resolve clean, short canonical product slug (eliminates canonical redirect loops)
+ */
+export function getCanonicalProductSlug(product) {
+  if (!product) return "";
+  const rawSlug = String(product.slug || "").trim().toLowerCase();
+  if (rawSlug && LEGACY_LONG_PRODUCT_SLUGS[rawSlug]) {
+    return LEGACY_LONG_PRODUCT_SLUGS[rawSlug];
+  }
+  if (rawSlug) {
+    // Strip common SEO marketing tails so canonical always matches short clean URL
+    const cleaned = rawSlug
+      .replace(/^(?:buy-original-|buy-authentic-|buy-|premium-)+/i, "")
+      .replace(/(?:-nepali-original-lab-certified-buy-online|-nepali-online-lab-certified|-authentic-lab-certified-bead-aura-rudraksha|-nepali-authentic-lab-certified-aura-rudraksha|-authentic-lab-certified-aura-rudraksha|-lab-certified-buy-online|-buy-online|-online-lab-certified|-aura-rudraksha)+$/i, "")
+      .replace(/^-+|-+$/g, "");
+    if (cleaned) return cleaned;
+  }
+  return String(product.id || product._id || "").trim();
+}
+
+/**
+ * Strip SEO marketing suffixes like "| Buy Online" from display titles/H1s
+ */
+export function cleanProductDisplayName(name) {
+  const raw = String(name || "").trim();
+  if (!raw) return "Authentic Sacred Rudraksha";
+  if (/^\d{1,2}$/.test(raw)) return `${raw} Mukhi Rudraksha`;
+  return raw
+    .replace(/\s*\|\s*(?:buy\s+online|online|aura\s+rudraksha|lab\s+certified|best\s+price).*$/i, "")
+    .replace(/\s*[-—–]\s*buy\s+online.*$/i, "")
+    .trim();
+}
+
+/**
+ * Strictly format a date into W3C ISO-8601 (YYYY-MM-DD) for XML sitemaps
+ */
+export function formatW3cSitemapDate(value) {
+  const fallback = new Date().toISOString().slice(0, 10);
+  if (!value) return fallback;
+  if (value instanceof Date && !isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10);
+  }
+  const str = String(value).trim();
+  const isoMatch = str.match(/(\d{4}-\d{2}-\d{2})/);
+  if (isoMatch) return isoMatch[1];
+  const parsed = new Date(str);
+  if (!isNaN(parsed.getTime())) {
+    return parsed.toISOString().slice(0, 10);
+  }
+  return fallback;
+}
+
 /**
  * Generate XML Sitemap string
  */
 export async function generateSitemapXml(req) {
   const baseUrl = getSiteBaseUrl(req);
-  const now = new Date().toISOString();
+  const now = formatW3cSitemapDate(new Date());
   const products = await getPublicProductsForSeo();
+
+  // Compute live published Mukhi numbers so sitemap only emits Mukhi categories with live products
+  const liveMukhis = new Set();
+  for (const p of (products || [])) {
+    if (!p) continue;
+    const mukhiText = `${p.mukhi || ""} ${p.name || ""} ${p.slug || ""}`;
+    const match = mukhiText.match(/(?:^|[^0-9])([1-9]|1[0-9]|20|21)\s*-?\s*mukhi\b/i);
+    if (match) liveMukhis.add(Number(match[1]));
+  }
 
   let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
   xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n';
@@ -1418,23 +1497,37 @@ export async function generateSitemapXml(req) {
   xml += '    <priority>1.0</priority>\n';
   xml += '  </url>\n';
 
+  const effectiveMukhis = liveMukhis.size > 0
+    ? liveMukhis
+    : new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+
   // 2. High-Intent Category & Sacred Guide Landing Pages
-  for (const [path, meta] of Object.entries(CATEGORIES_SEO_REGISTRY)) {
+  for (const [routePath, meta] of Object.entries(CATEGORIES_SEO_REGISTRY)) {
+    const mukhiRouteMatch = routePath.match(/^\/rudraksha\/([1-9]|1[0-9]|20|21)-mukhi$/i);
+    if (mukhiRouteMatch && !effectiveMukhis.has(Number(mukhiRouteMatch[1]))) {
+      continue;
+    }
     xml += '  <url>\n';
-    xml += `    <loc>${baseUrl}${path}</loc>\n`;
+    xml += `    <loc>${baseUrl}${routePath}</loc>\n`;
     xml += `    <lastmod>${now}</lastmod>\n`;
     xml += `    <changefreq>${meta.changefreq || "weekly"}</changefreq>\n`;
     xml += `    <priority>${meta.priority || "0.8"}</priority>\n`;
     xml += '  </url>\n';
   }
 
-  // 3. Dynamic Published Products from MongoDB / Catalog
-  for (const p of products) {
+  // 3. Dynamic Published Products from MongoDB / Catalog (using clean canonical short slugs)
+  const seenProdUrls = new Set();
+  for (const p of (products || [])) {
     if (!p) continue;
-    const slugOrId = p.slug || p.id || p._id;
-    if (!slugOrId) continue;
-    const prodUrl = `${baseUrl}/product/${slugOrId}`;
-    const lastMod = p.updatedAt ? new Date(p.updatedAt).toISOString() : now;
+    const rawName = String(p.name || "").trim();
+    if (/^\d{1,2}$/.test(rawName)) continue; // Skip malformed placeholder numeric-only entries
+    const canonicalSlug = getCanonicalProductSlug(p);
+    if (!canonicalSlug) continue;
+    const prodUrl = `${baseUrl}/product/${canonicalSlug}`;
+    if (seenProdUrls.has(prodUrl)) continue;
+    seenProdUrls.add(prodUrl);
+
+    const lastMod = formatW3cSitemapDate(p.updatedAt);
     const rawImgList = (Array.isArray(p.images) && p.images.length > 0) ? p.images : [p.img || SEO_BRAND.defaultImage];
     const rasterImgs = rawImgList.filter(url => typeof url === "string" && url && !url.toLowerCase().endsWith(".svg") && !url.includes("placeholder.svg"));
     const imgUrl = rasterImgs[0] || SEO_BRAND.defaultImage;
@@ -1448,7 +1541,7 @@ export async function generateSitemapXml(req) {
     if (fullImgUrl) {
       xml += '    <image:image>\n';
       xml += `      <image:loc>${escapeXml(fullImgUrl)}</image:loc>\n`;
-      xml += `      <image:title>${escapeXml(p.name || "Sacred Rudraksha")}</image:title>\n`;
+      xml += `      <image:title>${escapeXml(cleanProductDisplayName(p.name))}</image:title>\n`;
       xml += '    </image:image>\n';
     }
     xml += '  </url>\n';
@@ -1475,7 +1568,7 @@ export async function generateMerchantFeedXml(req) {
 
   for (const p of products) {
     if (!p) continue;
-    const slugOrId = p.slug || p.id || p._id;
+    const slugOrId = getCanonicalProductSlug(p);
     if (!slugOrId) continue;
     const prodUrl = `${baseUrl}/product/${slugOrId}`;
     const rawImgList = (Array.isArray(p.images) && p.images.length > 0) ? p.images : [p.img || SEO_BRAND.defaultImage];
@@ -1576,7 +1669,6 @@ export function generateRobotsTxt(req) {
     "Disallow: /profile",
     "Disallow: /wishlist",
     "Disallow: /customer",
-    "Disallow: /aura-control-8740",
     "Disallow: /api/",
     "",
     `Sitemap: ${baseUrl}/sitemap.xml`,
@@ -1600,12 +1692,138 @@ const GENERIC_STOREFRONT_PATHS = new Set([
   "/faq", "/faqs"
 ]);
 
+// Route-specific metadata & unique H1s for storefront pages
+const STOREFRONT_ROUTE_META = {
+  "/shop": {
+    title: "Shop Authentic Lab-Certified Rudraksha & Sacred Malas | Aura Rudraksha",
+    description: "Browse 100% genuine lab-certified Nepali & Indonesian Rudraksha beads (1–14 Mukhi), 108+1 Japa Malas, and sacred Vedic bracelets.",
+    h1: "Shop Sacred Rudraksha & Vedic Malas"
+  },
+  "/categories": {
+    title: "Explore Rudraksha Categories & Vedic Collections | Aura Rudraksha",
+    description: "Browse sacred collections by Mukhi face, 108 Japa Malas, Rudraksha bracelets, and consecrated spiritual accessories.",
+    h1: "Explore Sacred Rudraksha Categories"
+  },
+  "/about": {
+    title: "About Aura Rudraksha — Authentic Himalayan Lineage & Lab Certification",
+    description: "Learn how Aura Rudraksha sources genuine Nepal and Java Rudraksha beads, certifies every seed via X-ray lab testing, and performs Vedic Prana Pratishtha.",
+    h1: "About Aura Rudraksha"
+  },
+  "/about-us": {
+    title: "About Aura Rudraksha — Authentic Himalayan Lineage & Lab Certification",
+    description: "Learn how Aura Rudraksha sources genuine Nepal and Java Rudraksha beads, certifies every seed via X-ray lab testing, and performs Vedic Prana Pratishtha.",
+    h1: "About Aura Rudraksha"
+  },
+  "/contact": {
+    title: "Contact Aura Rudraksha — Vedic Consultation & Customer Support",
+    description: "Reach Aura Rudraksha customer care and Vedic Rudraksha specialists via phone, WhatsApp, or email for sizing, certification, and order support.",
+    h1: "Contact Aura Rudraksha"
+  },
+  "/contact-us": {
+    title: "Contact Aura Rudraksha — Vedic Consultation & Customer Support",
+    description: "Reach Aura Rudraksha customer care and Vedic Rudraksha specialists via phone, WhatsApp, or email for sizing, certification, and order support.",
+    h1: "Contact Aura Rudraksha"
+  },
+  "/track-order": {
+    title: "Track Your Order — Live Insured Delivery Status | Aura Rudraksha",
+    description: "Track your Aura Rudraksha parcel in real time using your order ID or registered phone number.",
+    h1: "Track Your Sacred Order"
+  },
+  "/track": {
+    title: "Track Your Order — Live Insured Delivery Status | Aura Rudraksha",
+    description: "Track your Aura Rudraksha parcel in real time using your order ID or registered phone number.",
+    h1: "Track Your Sacred Order"
+  },
+  "/verify-certificate": {
+    title: "Verify Rudraksha Lab Certificate Online | Aura Rudraksha",
+    description: "Verify the authenticity of your Aura Rudraksha government-approved laboratory certificate online by certificate number.",
+    h1: "Verify Your Lab Certificate"
+  },
+  "/verify": {
+    title: "Verify Rudraksha Lab Certificate Online | Aura Rudraksha",
+    description: "Verify the authenticity of your Aura Rudraksha government-approved laboratory certificate online by certificate number.",
+    h1: "Verify Your Lab Certificate"
+  },
+  "/aura-ai": {
+    title: "Aura AI Pandit Ji — Free Vedic Rudraksha & Kundli Guidance",
+    description: "Consult Aura AI Pandit Ji for personalized Mukhi Rudraksha suggestions based on your Rashi, Nakshatra, and birth chart.",
+    h1: "Aura AI Pandit Ji — Vedic Rudraksha Guide"
+  },
+  "/vedic-tools": {
+    title: "Free Vedic Spiritual Tools — Japa Counter, Mukhi Finder & Kundli | Aura Rudraksha",
+    description: "Explore free devotional tools including the 108 Japa Counter, Rashi Rudraksha Finder, Mukhi Comparison, and Prana Pratishtha Vidhi.",
+    h1: "Sacred Vedic Spiritual Tools"
+  },
+  "/japa": {
+    title: "Digital 108 Rudraksha Japa Mala Counter | Aura Rudraksha",
+    description: "Chant Om Namah Shivaya and track 108-bead mantra cycles with our tranquil digital Rudraksha Japa counter.",
+    h1: "108 Rudraksha Japa Mala Counter"
+  },
+  "/compare": {
+    title: "Compare Rudraksha Beads Side-by-Side (1–14 Mukhi) | Aura Rudraksha",
+    description: "Compare ruling deities, planets, origins, and spiritual properties of different Mukhi Rudraksha beads side by side.",
+    h1: "Compare Sacred Rudraksha Beads"
+  },
+  "/pran-pratishtha": {
+    title: "Rudraksha Wearing Guide & Prana Pratishtha Vidhi | Aura Rudraksha",
+    description: "Step-by-step Vedic wearing procedure, Beej Mantras, auspicious days, and care rules for consecrating your Rudraksha.",
+    h1: "Prana Pratishtha & Wearing Guide"
+  },
+  "/wholesale": {
+    title: "Wholesale Authentic Nepali Rudraksha & Malas | Aura Rudraksha",
+    description: "Partner with Aura Rudraksha for lab-certified bulk Nepali Rudraksha beads, temple malas, and institutional spiritual supplies.",
+    h1: "Wholesale Rudraksha & Bulk Inquiries"
+  },
+  "/shipping-policy": {
+    title: "Shipping Policy — Free Insured Delivery Across India | Aura Rudraksha",
+    description: "Read Aura Rudraksha's insured express shipping, dispatch timelines, and Cash on Delivery policy across India.",
+    h1: "Shipping & Delivery Policy"
+  },
+  "/return-policy": {
+    title: "7-Day Return & Exchange Policy | Aura Rudraksha",
+    description: "Review our transparent 7-day return, replacement, and refund policy for lab-certified Rudraksha orders.",
+    h1: "Return & Refund Policy"
+  },
+  "/privacy-policy": {
+    title: "Privacy Policy | Aura Rudraksha",
+    description: "Learn how Aura Rudraksha protects your personal, order, and payment information.",
+    h1: "Privacy Policy"
+  },
+  "/terms": {
+    title: "Terms & Conditions | Aura Rudraksha",
+    description: "Terms of service governing purchases, certification guarantees, and storefront usage at Aura Rudraksha.",
+    h1: "Terms & Conditions"
+  },
+  "/cancellation": {
+    title: "Order Cancellation Policy | Aura Rudraksha",
+    description: "Guidelines for cancelling an order before dispatch at Aura Rudraksha.",
+    h1: "Order Cancellation Policy"
+  },
+  "/secure-payment": {
+    title: "100% Secure Payments — UPI, Cards & COD | Aura Rudraksha",
+    description: "Details on 256-bit SSL encrypted UPI, Credit/Debit Card, NetBanking, and Cash on Delivery payments at Aura Rudraksha.",
+    h1: "Secure Payment Guarantee"
+  }
+};
+
 /**
  * Resolve full SEO metadata for a requested path
  */
 export async function resolveSeoData(pathname, req) {
   const baseUrl = getSiteBaseUrl(req);
   const cleanPath = pathname.split("?")[0].replace(/\/+$/, "") || "/";
+
+  // Redirect bare /product or /product/ to /shop with 301
+  if (cleanPath.toLowerCase() === "/product") {
+    return {
+      status: 301,
+      redirectUrl: "/shop",
+      title: "Shop Sacred Rudraksha | Aura Rudraksha",
+      description: "Browse authentic lab-certified Rudraksha beads and sacred malas.",
+      canonical: `${baseUrl}/shop`,
+      h1: "Shop Sacred Rudraksha & Vedic Malas"
+    };
+  }
 
   // Check if private route requiring noindex, nofollow
   if (
@@ -1630,9 +1848,21 @@ export async function resolveSeoData(pathname, req) {
     cleanPath === "/verify-email" ||
     cleanPath.startsWith("/auth/")
   ) {
+    const privateTitles = {
+      "/cart": { title: "Your Shopping Bag | Aura Rudraksha", h1: "Your Shopping Bag" },
+      "/checkout": { title: "Secure Checkout | Aura Rudraksha", h1: "Secure Checkout" },
+      "/wishlist": { title: "Saved Sacred Wishlist | Aura Rudraksha", h1: "Your Saved Wishlist" },
+      "/login": { title: "Sign In | Aura Rudraksha", h1: "Sign In to Aura Rudraksha" },
+      "/signup": { title: "Create Account | Aura Rudraksha", h1: "Create Your Account" }
+    };
+    const privateMeta = privateTitles[cleanPath.toLowerCase()] || {
+      title: "Aura Rudraksha — Customer & Admin Portal",
+      h1: "Aura Rudraksha Portal"
+    };
     return {
       noindex: true,
-      title: "Aura Rudraksha — Sacred Vedic Store",
+      title: privateMeta.title,
+      h1: privateMeta.h1,
       description: "Secure customer and administrative portal.",
       canonical: `${baseUrl}${cleanPath}`
     };
@@ -1715,7 +1945,9 @@ export async function resolveSeoData(pathname, req) {
         };
       }
 
-      const canonical = `${baseUrl}/product/${product.slug || product.id}`;
+      const canonicalSlug = getCanonicalProductSlug(product);
+      const displayName = cleanProductDisplayName(product.name);
+      const canonical = `${baseUrl}/product/${canonicalSlug}`;
       const rawImgs = (Array.isArray(product.images) && product.images.length > 0)
         ? product.images
         : [product.img || SEO_BRAND.defaultImage];
@@ -1734,7 +1966,7 @@ export async function resolveSeoData(pathname, req) {
       const rawPrice = product.price !== undefined && product.price !== null ? Number(product.price) : null;
       const hasValidPrice = typeof rawPrice === "number" && !isNaN(rawPrice) && rawPrice > 0;
 
-      const title = product.metaTitle || `${product.name} — Authentic Lab Certified | Aura Rudraksha`;
+      const title = product.metaTitle || `${displayName} — Authentic Lab Certified | Aura Rudraksha`;
       const cleanHighlight = (product.highlight || product.description || "100% authentic Nepali Rudraksha bead consecrated according to Vedic traditions with authentic government approved lab testing certification.")
         .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
       const description = product.metaDescription || `${cleanHighlight.slice(0, 160)} 100% genuine lab certificate & free insured shipping across India.`;
@@ -1793,11 +2025,11 @@ export async function resolveSeoData(pathname, req) {
       const productSchema = {
         "@context": "https://schema.org",
         "@type": "Product",
-        "name": product.name,
+        "name": displayName,
         "image": imageArray,
         "description": cleanHighlight.slice(0, 1000),
-        "sku": String(product.id || product._id || product.slug),
-        "mpn": String(product.id || product._id || product.slug),
+        "sku": String(product.id || product._id || canonicalSlug),
+        "mpn": String(product.id || product._id || canonicalSlug),
         "brand": {
           "@type": "Brand",
           "name": SEO_BRAND.name
@@ -1815,14 +2047,14 @@ export async function resolveSeoData(pathname, req) {
         };
       }
 
-      // BreadcrumbList
+      // BreadcrumbList (uses clean short canonical URL)
       const breadcrumbsSchema = {
         "@context": "https://schema.org",
         "@type": "BreadcrumbList",
         "itemListElement": [
           { "@type": "ListItem", "position": 1, "name": "Home", "item": `${baseUrl}/` },
           { "@type": "ListItem", "position": 2, "name": product.category || "Rudraksha", "item": `${baseUrl}/shop` },
-          { "@type": "ListItem", "position": 3, "name": product.name, "item": canonical }
+          { "@type": "ListItem", "position": 3, "name": displayName, "item": canonical }
         ]
       };
 
@@ -1833,20 +2065,23 @@ export async function resolveSeoData(pathname, req) {
         ogImage,
         ogType: "product",
         schemas: [productSchema, breadcrumbsSchema],
-        h1: product.name,
+        h1: displayName,
         leadText: cleanHighlight,
         product
       };
     } else {
-      const canonical = `${baseUrl}${cleanPath}`;
+      // Soft-404 prevention: non-existent product URLs must return HTTP 404 + noindex
       return {
-        title: "Explore Authentic Lab-Certified Rudraksha | Aura Rudraksha",
-        description: "Buy 100% genuine lab-certified Nepali & Indonesian Rudraksha beads, consecrated 108+1 Japa Malas, and sacred Vedic items. Free nationwide shipping.",
-        canonical,
+        status: 404,
+        noindex: true,
+        title: "Product Not Found | Aura Rudraksha",
+        description: "The requested Rudraksha product could not be found. Browse our complete catalog of lab-certified sacred beads.",
+        canonical: `${baseUrl}/shop`,
         ogImage: SEO_BRAND.defaultImage,
-        ogType: "product",
-        h1: "Authentic Lab Certified Rudraksha",
-        leadText: "Discover genuine lab-certified Rudraksha beads from Nepal and Indonesia."
+        ogType: "website",
+        schemas: [],
+        h1: "Product Not Found",
+        leadText: "This sacred item is unavailable or the link may be outdated."
       };
     }
   }
@@ -1919,14 +2154,20 @@ export async function resolveSeoData(pathname, req) {
       status: 404,
       noindex: true,
       title: "Page Not Found | Aura Rudraksha",
-      description: "The requested page could not be found."
+      description: "The requested page could not be found.",
+      h1: "Page Not Found"
     };
   }
 
-  // Default fallback for any other public route (e.g. /shop, /categories, etc.)
+  // Per-route storefront metadata with unique H1 for every page
+  const routeSpecific = STOREFRONT_ROUTE_META[cleanPath.toLowerCase()];
+  const dynamicSlugHeading = /^\/rudraksha\/([^/]+)$/i.test(cleanPath)
+    ? cleanPath.replace(/^\/rudraksha\//i, "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) + " Rudraksha"
+    : null;
+
   return {
-    title: "Aura Rudraksha — 100% Authentic Nepal & Indonesian Rudraksha",
-    description: "Discover genuine lab-tested Nepali Rudraksha beads (1 to 21 Mukhi), consecrated 108+1 Japa Malas, and protective Vedic wristlets.",
+    title: routeSpecific?.title || (dynamicSlugHeading ? `${dynamicSlugHeading} — Lab Certified | Aura Rudraksha` : "Aura Rudraksha — 100% Authentic Nepal & Indonesian Rudraksha"),
+    description: routeSpecific?.description || "Discover genuine lab-tested Nepali Rudraksha beads (1 to 14 Mukhi), consecrated 108+1 Japa Malas, and protective Vedic wristlets.",
     canonical: `${baseUrl}${cleanPath}`,
     ogImage: SEO_BRAND.defaultImage,
     ogType: "website",
@@ -1938,8 +2179,8 @@ export async function resolveSeoData(pathname, req) {
         "url": baseUrl
       }
     ],
-    h1: "Sacred Rudraksha Store",
-    leadText: "100% Authentic Lab Certified Rudraksha Beads from Nepal and Indonesia."
+    h1: routeSpecific?.h1 || dynamicSlugHeading || "Sacred Rudraksha Collection",
+    leadText: routeSpecific?.description || "100% Authentic Lab Certified Rudraksha Beads from Nepal and Indonesia."
   };
 }
 
@@ -2043,7 +2284,12 @@ export async function injectSeoIntoHtml(templateHtml, pathname, req, resolvedSeo
     headInjections += `  <meta property="product:brand" content="${escapeXml(SEO_BRAND.name)}" />\n`;
     headInjections += `  <meta property="product:condition" content="new" />\n`;
     try {
-      const safeSsrProductJson = JSON.stringify(seo.product)
+      const normalizedSsrProduct = {
+        ...seo.product,
+        slug: getCanonicalProductSlug(seo.product) || seo.product.slug,
+        name: cleanProductDisplayName(seo.product.name) || seo.product.name,
+      };
+      const safeSsrProductJson = JSON.stringify(normalizedSsrProduct)
         .replace(/</g, "\\u003c")
         .replace(/>/g, "\\u003e")
         .replace(/&/g, "\\u0026");
@@ -2228,6 +2474,21 @@ export async function injectSeoIntoHtml(templateHtml, pathname, req, resolvedSeo
     result = result.replace(/<div\s+id=["']root["']>[\s\S]*?<\/div>/i, crawlableHtml);
   }
 
+  // Always update server-rendered fallback <noscript> <h1> so every page has its own unique SSR H1 (not the generic homepage H1)
+  if (seo.h1) {
+    if (/<noscript>[\s\S]*?<h1[^>]*>[\s\S]*?<\/h1>/i.test(result)) {
+      result = result.replace(
+        /(<noscript>[\s\S]*?<h1[^>]*>)[\s\S]*?(<\/h1>)/i,
+        `$1${escapeXml(seo.h1)}$2`
+      );
+    } else if (!/<h1[^>]*>/i.test(result)) {
+      result = result.replace(
+        /(<div\s+id=["']root["']>)/i,
+        `$1<noscript><main><h1>${escapeXml(seo.h1)}</h1></main></noscript>`
+      );
+    }
+  }
+
   return result;
 }
 
@@ -2368,6 +2629,9 @@ export function setHtmlTemplate(html) {
  */
 export async function renderSsrHtml(pathname, req, customTemplate = null) {
   const seo = await resolveSeoData(pathname, req);
+  if (seo.status === 301 && seo.redirectUrl) {
+    return { html: "", status: 301, redirectUrl: seo.redirectUrl, seo };
+  }
   const template = customTemplate || getHtmlTemplate();
   const finalHtml = await injectSeoIntoHtml(template, pathname, req, seo);
   const status = seo.status || 200;

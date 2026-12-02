@@ -514,8 +514,9 @@ export function CustomizeMalaSection({ products = [] }) {
                       type="button"
                       id="custom-mala-add-cart-btn"
                       onClick={handleAddToCart}
-                      disabled={pricing.totalBeads <= 0}
-                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[#78270b] bg-white px-4 py-1.5 text-xs font-bold text-[#78270b] shadow-sm transition hover:bg-[#fbf2eb] disabled:opacity-50"
+                      disabled={pricing.totalBeads <= 0 || pricing.unitPrice <= 0}
+                      aria-disabled={pricing.totalBeads <= 0 || pricing.unitPrice <= 0}
+                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[#78270b] bg-white px-4 py-1.5 text-xs font-bold text-[#78270b] shadow-sm transition hover:bg-[#fbf2eb] disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       {addedFeedback ? <Check className="h-3.5 w-3.5" /> : <ShoppingBag className="h-3.5 w-3.5" />}
                       <span>{addedFeedback ? "Added to Cart" : "Add to Cart"}</span>
@@ -525,8 +526,9 @@ export function CustomizeMalaSection({ products = [] }) {
                       type="button"
                       id="custom-mala-order-now-btn"
                       onClick={handleBuyNow}
-                      disabled={pricing.totalBeads <= 0}
-                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#78270b] to-[#a54d2b] px-5 py-1.5 text-xs font-bold text-white shadow-[0_4px_12px_rgba(120,39,11,0.22)] transition hover:brightness-105 disabled:opacity-50"
+                      disabled={pricing.totalBeads <= 0 || pricing.unitPrice <= 0}
+                      aria-disabled={pricing.totalBeads <= 0 || pricing.unitPrice <= 0}
+                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#78270b] to-[#a54d2b] px-5 py-1.5 text-xs font-bold text-white shadow-[0_4px_12px_rgba(120,39,11,0.22)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <span>Buy Now</span>
                       <ArrowRight className="h-3.5 w-3.5" />

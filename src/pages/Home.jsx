@@ -106,14 +106,30 @@ export function Home() {
       .then(() => {
         updateLocalState();
         setIsLoading(false);
+        const current = db.getProducts().filter(isPublicProduct);
+        if (current.length === 0) {
+          setTimeout(() => {
+            db.revalidateProducts(true)
+              .then(() => updateLocalState())
+              .catch(() => {});
+          }, 2200);
+        }
       })
       .catch(() => {
         setIsLoading(false);
+        setTimeout(() => {
+          db.revalidateProducts(true)
+            .then(() => updateLocalState())
+            .catch(() => {});
+        }, 2200);
       });
   };
 
   useEffect(() => {
     loadHomeData();
+    const loadingSafetyTimer = setTimeout(() => {
+      setIsLoading(false);
+    }, 4500);
     const visitTimer = setTimeout(() => {
       db.logVisit({ path: "/" });
     }, 2200);
@@ -123,6 +139,7 @@ export function Home() {
     });
 
     return () => {
+      clearTimeout(loadingSafetyTimer);
       clearTimeout(visitTimer);
       unsub();
     };
@@ -192,7 +209,10 @@ export function Home() {
           );
         })}
       </div>
-      {activeBanners.length > 1 && (
+    </section>
+
+    {activeBanners.length > 1 && (
+      <div className="hero-pagination-bar">
         <div className="hero-pagination" role="group" aria-label="Banner controls">
           {activeBanners.map((_, i) => (
             <button
@@ -215,8 +235,8 @@ export function Home() {
             </button>
           )}
         </div>
-      )}
-    </section>
+      </div>
+    )}
 
     <AuraTrustFeatureBar />
     <HomeHeroOffer />

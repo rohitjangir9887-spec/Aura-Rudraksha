@@ -6,12 +6,52 @@ import { useWishlist } from "../hooks/useWishlist";
 import { db, onStoreUpdate } from "../lib/db";
 import { getOptimizedImageUrl, getProductPrimaryImage, markProxyFailed } from "../lib/imageUtils";
 import { extractMukhiNumber } from "../lib/searchUtils";
+import { cleanProductDisplayName, getNormalizedProductCategory } from "../lib/routes";
 import { Footer } from "./Footer";
 import { TopOfferStrip } from "./TopOfferStrip";
 import { AuraAIPill } from "./AuraAIPill";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { useActiveOffer } from "../hooks/useActiveOffer";
 import { prefetchPath, prefetchRoute } from "../lib/prefetchRoutes";
+
+const NAV_COPY = {
+  en: {
+    home: "Home",
+    shop: "Shop",
+    japa: "108 Japa Mala",
+    compare: "Compare",
+    wearing: "Wearing Guide",
+    offers: "Offers",
+    drawerJapa: "108 Digital Japa Mala",
+    drawerCompare: "Rudraksha Comparison",
+    drawerWearing: "Pran Pratishtha & Wearing Guide",
+    drawerCalc: "Vedic Kundali Calculator",
+    drawerShop: "Shop Catalog",
+    drawerWishlist: "My Wishlist",
+    drawerOffers: "Special Offers",
+    drawerAbout: "About Us",
+    drawerContact: "Contact Support",
+    drawerAccount: "Account & Settings"
+  },
+  hi: {
+    home: "होम",
+    shop: "शॉप",
+    japa: "108 जप माला",
+    compare: "तुलना",
+    wearing: "धारण विधि",
+    offers: "ऑफ़र",
+    drawerJapa: "108 डिजिटल जप माला",
+    drawerCompare: "रुद्राक्ष तुलना मैट्रिक्स",
+    drawerWearing: "प्राण-प्रतिष्ठा व धारण विधि",
+    drawerCalc: "वैदिक कुंडली कैलकुलेटर",
+    drawerShop: "संपूर्ण कैटलॉग",
+    drawerWishlist: "मेरी विशलिस्ट",
+    drawerOffers: "विशेष ऑफ़र",
+    drawerAbout: "हमारे बारे में",
+    drawerContact: "संपर्क एवं सहायता",
+    drawerAccount: "अकाउंट व सेटिंग्स"
+  }
+};
 
 export function Shell({children}) {
   const { count } = useCart();
@@ -25,11 +65,43 @@ export function Shell({children}) {
   const reduceMotion = useReducedMotion();
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(() => {
+    try {
+      const sp = new URLSearchParams(location.search);
+      return sp.get("q") || sp.get("search") || "";
+    } catch {
+      return "";
+    }
+  });
+  const [navLang, setNavLang] = useState(() => {
+    try {
+      return localStorage.getItem("aura_nav_lang") === "hi" ? "hi" : "en";
+    } catch {
+      return "en";
+    }
+  });
+  const toggleNavLang = () => {
+    setNavLang((prev) => {
+      const next = prev === "en" ? "hi" : "en";
+      try { localStorage.setItem("aura_nav_lang", next); } catch (_) {}
+      return next;
+    });
+  };
+  const navLabels = NAV_COPY[navLang] || NAV_COPY.en;
   const searchWrapRef = useRef(null);
   const [settings, setSettings] = useState(() => db.getSettings());
   const { offer } = useActiveOffer();
   const [activeOffer, setActiveOffer] = useState(() => db.getActiveOffer());
+
+  useEffect(() => {
+    try {
+      const sp = new URLSearchParams(location.search);
+      const urlQuery = sp.get("q") || sp.get("search") || "";
+      if (location.pathname === "/shop") {
+        setQ(urlQuery);
+      }
+    } catch (_) {}
+  }, [location.pathname, location.search]);
 
   useEffect(() => {
     const unsub = onStoreUpdate(() => {
@@ -201,13 +273,33 @@ export function Shell({children}) {
             >
               <Menu size={24}/>
             </button>
-            <nav className="desktop-nav">
-              <Link to="/" onPointerEnter={() => handlePreload("/")}>Home</Link>
-              <Link to="/shop" onPointerEnter={() => handlePreload("/shop")}>Shop</Link>
-              <Link to="/japa" onPointerEnter={() => handlePreload("/japa")} style={{ color: "var(--copper)", fontWeight: 700 }}>108 जप माला</Link>
-              <Link to="/compare" onPointerEnter={() => handlePreload("/compare")}>तुलना</Link>
-              <Link to="/pran-pratishtha" onPointerEnter={() => handlePreload("/pran-pratishtha")}>धारण विधि</Link>
-              <Link to="/shop?offer=1" onPointerEnter={() => handlePreload("/shop")}>Offers</Link>
+            <nav className="desktop-nav" aria-label="Main navigation">
+              <Link to="/" onPointerEnter={() => handlePreload("/")}>{navLabels.home}</Link>
+              <Link to="/shop" onPointerEnter={() => handlePreload("/shop")}>{navLabels.shop}</Link>
+              <Link to="/japa" onPointerEnter={() => handlePreload("/japa")} style={{ color: "var(--copper)", fontWeight: 700 }}>{navLabels.japa}</Link>
+              <Link to="/compare" onPointerEnter={() => handlePreload("/compare")}>{navLabels.compare}</Link>
+              <Link to="/pran-pratishtha" onPointerEnter={() => handlePreload("/pran-pratishtha")}>{navLabels.wearing}</Link>
+              <Link to="/shop?offer=1" onPointerEnter={() => handlePreload("/shop")}>{navLabels.offers}</Link>
+              <button
+                type="button"
+                onClick={toggleNavLang}
+                aria-label={navLang === "en" ? "Switch navigation to Hindi" : "Switch navigation to English"}
+                title={navLang === "en" ? "Switch to Hindi" : "Switch to English"}
+                style={{
+                  border: "1px solid rgba(140, 62, 30, 0.28)",
+                  background: "#fff8ee",
+                  color: "#78270b",
+                  borderRadius: "999px",
+                  padding: "3px 9px",
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  lineHeight: 1.2,
+                  whiteSpace: "nowrap"
+                }}
+              >
+                {navLang === "en" ? "EN | हिं" : "हिं | EN"}
+              </button>
             </nav>
           </div>
           
@@ -302,10 +394,10 @@ export function Shell({children}) {
                       />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: "13px", fontWeight: 700, color: "#2A1810", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                          {item.name}
+                          {cleanProductDisplayName(item.name)}
                         </div>
                         <div style={{ fontSize: "11px", color: "#8C3E1E", fontWeight: 600 }}>
-                          ₹{Number(item.price || 0).toLocaleString("en-IN")} • {item.category || "Sacred Rudraksha"}
+                          ₹{Number(item.price || 0).toLocaleString("en-IN")} • {getNormalizedProductCategory(item) || "Sacred Rudraksha"}
                         </div>
                       </div>
                     </button>
@@ -473,20 +565,39 @@ export function Shell({children}) {
               >
                 <div className="drawer-top">
                   <strong>Aura Rudraksha</strong>
-                  <button onClick={()=>setMenuOpen(false)} aria-label="Close" type="button"><X size={20}/></button>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <button
+                      type="button"
+                      onClick={toggleNavLang}
+                      aria-label={navLang === "en" ? "Switch menu to Hindi" : "Switch menu to English"}
+                      style={{
+                        border: "1px solid rgba(248, 232, 210, 0.35)",
+                        background: "rgba(255, 255, 255, 0.1)",
+                        color: "#f8e8d2",
+                        borderRadius: "999px",
+                        padding: "3px 9px",
+                        fontSize: "11px",
+                        fontWeight: 700,
+                        cursor: "pointer"
+                      }}
+                    >
+                      {navLang === "en" ? "EN | हिं" : "हिं | EN"}
+                    </button>
+                    <button onClick={()=>setMenuOpen(false)} aria-label="Close" type="button"><X size={20}/></button>
+                  </div>
                 </div>
                 <nav>
-                  <Link to="/" onClick={()=>setMenuOpen(false)}>Home</Link>
-                  <Link to="/japa" onClick={()=>setMenuOpen(false)} style={{ color: 'var(--copper)', fontWeight: '700' }}>📿 108 डिजिटल जप माला</Link>
-                  <Link to="/compare" onClick={()=>setMenuOpen(false)}>⚖️ रुद्राक्ष तुलना मैट्रिक्स</Link>
-                  <Link to="/pran-pratishtha" onClick={()=>setMenuOpen(false)}>📜 प्राण-प्रतिष्ठा व धारण विधि</Link>
-                  <Link to="/rudraksha-calculator" onClick={()=>setMenuOpen(false)}>✨ वैदिक कुंडली कैलकुलेटर</Link>
-                  <Link to="/shop" onClick={()=>setMenuOpen(false)}>Shop Catalog</Link>
-                  <Link to="/wishlist" onClick={()=>setMenuOpen(false)}>My Wishlist ({wishlistCount})</Link>
-                  <Link to="/shop?offer=1" onClick={()=>setMenuOpen(false)}>Special Offers</Link>
-                  <Link to="/about" onClick={()=>setMenuOpen(false)}>About Us</Link>
-                  <Link to="/contact" onClick={()=>setMenuOpen(false)}>Contact Support</Link>
-                  <Link to="/account" onClick={()=>setMenuOpen(false)}>Account & Settings</Link>
+                  <Link to="/" onClick={()=>setMenuOpen(false)}>{navLabels.home}</Link>
+                  <Link to="/japa" onClick={()=>setMenuOpen(false)} style={{ color: 'var(--copper)', fontWeight: '700' }}>📿 {navLabels.drawerJapa}</Link>
+                  <Link to="/compare" onClick={()=>setMenuOpen(false)}>⚖️ {navLabels.drawerCompare}</Link>
+                  <Link to="/pran-pratishtha" onClick={()=>setMenuOpen(false)}>📜 {navLabels.drawerWearing}</Link>
+                  <Link to="/rudraksha-calculator" onClick={()=>setMenuOpen(false)}>✨ {navLabels.drawerCalc}</Link>
+                  <Link to="/shop" onClick={()=>setMenuOpen(false)}>{navLabels.drawerShop}</Link>
+                  <Link to="/wishlist" onClick={()=>setMenuOpen(false)}>{navLabels.drawerWishlist} ({wishlistCount})</Link>
+                  <Link to="/shop?offer=1" onClick={()=>setMenuOpen(false)}>{navLabels.drawerOffers}</Link>
+                  <Link to="/about" onClick={()=>setMenuOpen(false)}>{navLabels.drawerAbout}</Link>
+                  <Link to="/contact" onClick={()=>setMenuOpen(false)}>{navLabels.drawerContact}</Link>
+                  <Link to="/account" onClick={()=>setMenuOpen(false)}>{navLabels.drawerAccount}</Link>
                 </nav>
               </motion.aside>
             </motion.div>

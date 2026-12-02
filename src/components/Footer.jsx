@@ -88,10 +88,10 @@ export function Footer() {
             Carefully selected, lab-tested and energised Rudraksha for your spiritual journey. Bringing balance, peace and positivity into your life.
           </p>
           <div className="nf-socials">
-            <a href={instagramUrl} target="_blank" rel="noreferrer"><Instagram size={18} strokeWidth={1.5} /></a>
-            <a href={facebookUrl} target="_blank" rel="noreferrer"><Facebook size={18} strokeWidth={1.5} /></a>
-            <a href={whatsappUrl} target="_blank" rel="noreferrer"><Send size={18} strokeWidth={1.5} /></a>
-            <a href={youtubeUrl} target="_blank" rel="noreferrer"><Youtube size={18} strokeWidth={1.5} /></a>
+            <a href={instagramUrl} target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram size={16} strokeWidth={2} /></a>
+            <a href={facebookUrl} target="_blank" rel="noreferrer" aria-label="Facebook"><Facebook size={16} strokeWidth={2} /></a>
+            <a href={whatsappUrl} target="_blank" rel="noreferrer" aria-label="WhatsApp"><Send size={16} strokeWidth={2} /></a>
+            <a href={youtubeUrl} target="_blank" rel="noreferrer" aria-label="YouTube"><Youtube size={16} strokeWidth={2} /></a>
           </div>
         </div>
 
@@ -163,28 +163,28 @@ export function Footer() {
       {/* 6. Service Benefits Strip */}
       <div className="n-footer-benefits">
         <div className="nf-benefit-item">
-          <div className="nf-b-icon"><ShieldCheck size={20} strokeWidth={1.5} /></div>
+          <div className="nf-b-icon"><ShieldCheck size={20} strokeWidth={2} /></div>
           <div className="nf-b-text">
             <b>100% Authentic</b>
             <span>Lab Tested & Certified</span>
           </div>
         </div>
         <div className="nf-benefit-item">
-          <div className="nf-b-icon"><Beaker size={20} strokeWidth={1.5} /></div>
+          <div className="nf-b-icon"><Beaker size={20} strokeWidth={2} /></div>
           <div className="nf-b-text">
             <b>Lab Tested</b>
             <span>Purity You Can Trust</span>
           </div>
         </div>
         <div className="nf-benefit-item">
-          <div className="nf-b-icon"><Truck size={20} strokeWidth={1.5} /></div>
+          <div className="nf-b-icon"><Truck size={20} strokeWidth={2} /></div>
           <div className="nf-b-text">
             <b>Free Shipping</b>
             <span>{(settings.freeShippingThreshold ?? 0) > 0 ? `On orders above ₹${settings.freeShippingThreshold}` : "On all orders nationwide"}</span>
           </div>
         </div>
         <div className="nf-benefit-item">
-          <div className="nf-b-icon"><Phone size={20} strokeWidth={1.5} /></div>
+          <div className="nf-b-icon"><Phone size={20} strokeWidth={2} /></div>
           <div className="nf-b-text">
             <b>Support 24/7</b>
             <span>We're Always Here</span>
@@ -194,7 +194,7 @@ export function Footer() {
 
       {/* 7. Bottom Copyright */}
       <div className="n-footer-copyright">
-        <p>© 2025 Aura Rudraksha. All Rights Reserved.</p>
+        <p>© {new Date().getFullYear()} Aura Rudraksha. All Rights Reserved.</p>
         <p>Made with ❤️ for your spiritual journey.</p>
       </div>
       

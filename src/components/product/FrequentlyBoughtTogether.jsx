@@ -67,7 +67,7 @@ export function FrequentlyBoughtTogether({ currentProduct, allProducts = [], onA
       <div className="aura-bundle-header">
         <div className="bundle-title-wrap">
           <Sparkles size={16} className="gold-sparkle" />
-          <h3 className="bundle-title">Frequently Bought Together</h3>
+          <h2 className="bundle-title">Frequently Bought Together</h2>
         </div>
         <span className="bundle-badge">Devotee Preferred Bundle</span>
       </div>

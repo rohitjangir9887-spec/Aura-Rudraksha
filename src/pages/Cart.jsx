@@ -7,6 +7,7 @@ import { money } from "../data";
 import { db, onStoreUpdate } from "../lib/db";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { emitToast } from "../context/ToastContext";
+import { useSeo } from "../hooks/useSeo";
 import { 
   ChevronLeft, 
   ShieldCheck, 
@@ -31,6 +32,13 @@ export function Cart() {
   const [couponError, setCouponError] = useState("");
   const [couponSuccessMsg, setCouponSuccessMsg] = useState("");
   const [availableCoupons, setAvailableCoupons] = useState([]);
+
+  useSeo({
+    title: "Your Shopping Bag | Aura Rudraksha",
+    description: "Review your consecrated Rudraksha beads and malas, apply offers, and proceed to secure checkout.",
+    canonical: "https://aurarudraksha.bond/cart",
+    noindex: true
+  });
 
   const loadProducts = () => {
     setProducts(db.getProducts());

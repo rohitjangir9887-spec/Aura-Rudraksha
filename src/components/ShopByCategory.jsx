@@ -1,7 +1,8 @@
 import React, { useRef, useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { db, onStoreUpdate } from "../lib/db";
+import { db, onStoreUpdate, isPublicProduct } from "../lib/db";
+import { getNormalizedProductCategory } from "../lib/routes";
 import { getOptimizedImageUrl, markProxyFailed } from "../lib/imageUtils";
 import { OptimizedImage } from "./OptimizedImage";
 
@@ -23,14 +24,6 @@ const DEFAULT_CATEGORIES = [
     link: "/shop?category=Malas"
   },
   {
-    id: "puja-samagri",
-    name: "Puja Samagri",
-    desc: "Sacred ritual essentials",
-    image: "/images/placeholder.svg",
-    fallback: "/images/placeholder.svg",
-    link: "/shop?category=Puja%20Samagri"
-  },
-  {
     id: "bracelets",
     name: "Bracelets",
     desc: "Energized wristbands",
@@ -39,17 +32,9 @@ const DEFAULT_CATEGORIES = [
     link: "/shop?category=Bracelets"
   },
   {
-    id: "god-idols",
-    name: "God Idols",
-    desc: "Consecrated idols & statues",
-    image: "/images/placeholder.svg",
-    fallback: "/images/placeholder.svg",
-    link: "/shop?category=God%20Idols"
-  },
-  {
     id: "yantra",
     name: "Yantras & Idols",
-    desc: "Pure copper & brass yantras",
+    desc: "Sacred yantras & consecrated idols",
     image: "/images/placeholder.svg",
     fallback: "/images/placeholder.svg",
     link: "/shop?category=Yantra"
@@ -62,35 +47,59 @@ function isDemoImagePath(url) {
   return !clean || clean.includes("placeholder.svg") || /^\/images\/product-/i.test(clean);
 }
 
+function productMatchesCategory(p, catName) {
+  const lowerCatName = String(catName || "").toLowerCase();
+  const pCat = getNormalizedProductCategory(p).toLowerCase();
+  const pSub = String(p.subCategory || "").toLowerCase();
+  const pName = String(p.name || "").toLowerCase();
+
+  if (lowerCatName.includes("bracelet")) {
+    return pCat.includes("bracelet") || /\b(bracelet|wristlet|kada|bangle)\b/i.test(pName);
+  }
+  if (lowerCatName.includes("mala")) {
+    if (pCat.includes("bracelet") || /\b(bracelet|wristlet|kada|bangle)\b/i.test(pName)) return false;
+    return pCat.includes("mala") || pSub.includes("mala") || /\b(mala|kantha|108)\b/i.test(pName);
+  }
+  if (lowerCatName.includes("puja") || lowerCatName.includes("samagri")) {
+    return pCat.includes("puja") || pCat.includes("samagri") || /\b(camphor|kapoor|dhoop|agarbatti|incense|samagri|gangajal|vibhuti)\b/i.test(pName);
+  }
+  if (lowerCatName.includes("yantra") || lowerCatName.includes("idol")) {
+    return pCat.includes("yantra") || pCat.includes("idol") || pCat.includes("god") || /\b(yantra|idol|murti|statue|shivling|shaligram)\b/i.test(pName);
+  }
+  const catKeyword = lowerCatName.replace(/s$/, "");
+  return pCat.includes(catKeyword) || pSub.includes(catKeyword) || pName.includes(catKeyword);
+}
+
 function getResolvedCategories() {
   const settings = db.getSettings();
   const rawCategories = (settings.shopCategories && settings.shopCategories.length > 0) ? settings.shopCategories : DEFAULT_CATEGORIES;
-  const allProducts = db.getProducts() || [];
+  const allProducts = (db.getProducts() || []).filter(isPublicProduct);
 
-  return rawCategories.map(cat => {
+  // Deduplicate "God Idols" when "Yantras & Idols" is also present
+  const hasYantrasAndIdols = rawCategories.some((c) => /yantra/i.test(String(c.name || c.id || "")));
+  const dedupedCategories = rawCategories.filter((c) => {
+    const label = String(c.name || c.id || "").toLowerCase();
+    if (hasYantrasAndIdols && (label === "god idols" || label === "god-idols")) {
+      return false;
+    }
+    return true;
+  });
+
+  const mapped = dedupedCategories.map((cat) => {
     const catName = cat.name || cat.id || "Category";
-    // Ensure clean category parameter link
     let cleanLink = cat.link;
     if (!cleanLink || cleanLink === "#" || cleanLink.includes("?q=")) {
       cleanLink = `/shop?category=${encodeURIComponent(catName)}`;
     }
 
-    // Lookup matching product in DB to show live image updated from Admin Dashboard
-    const catKeyword = catName.toLowerCase().replace(/s$/, "");
-    const matchedProd = allProducts.find(p => {
-      const pCat = (p.category || "").toLowerCase();
-      const pSub = (p.subCategory || "").toLowerCase();
-      const pName = (p.name || "").toLowerCase();
-      return pCat.includes(catKeyword) || pSub.includes(catKeyword) || pName.includes(catKeyword);
-    });
+    const matchingProducts = allProducts.filter((p) => productMatchesCategory(p, catName));
+    const matchedProd = matchingProducts[0];
 
-    // Prioritize custom uploaded image from Admin Dashboard if provided and not a demo/placeholder image
     const customImg = cat.customImage || cat.image;
     const hasCustomImg = customImg && !isDemoImagePath(customImg);
 
     let liveImg = hasCustomImg ? customImg : "";
 
-    // If no custom uploaded image set, fallback to first matching real product image from DB
     if (!liveImg && matchedProd) {
       const prodImg = (Array.isArray(matchedProd.images) && matchedProd.images[0]) ? matchedProd.images[0] : (matchedProd.img || matchedProd.image || "");
       if (prodImg && !isDemoImagePath(prodImg)) {
@@ -103,9 +112,18 @@ function getResolvedCategories() {
     return {
       ...cat,
       link: cleanLink,
-      image: liveImg || safeFallback
+      image: liveImg || safeFallback,
+      productCount: matchingProducts.length
     };
   });
+
+  // Hide empty categories once products are loaded so Home never promotes an empty catalog
+  if (allProducts.length > 0) {
+    const nonEmpty = mapped.filter((cat) => cat.productCount > 0);
+    if (nonEmpty.length > 0) return nonEmpty;
+  }
+
+  return mapped;
 }
 
 export function ShopByCategory() {

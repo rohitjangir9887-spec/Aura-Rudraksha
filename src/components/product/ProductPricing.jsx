@@ -57,12 +57,13 @@ export function ProductPricing({ product }) {
       </div>
 
       {/* Savings & Tax Row */}
-      <div className="aura-savings-row">
+      <div className="aura-savings-row" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
         {savings > 0 && (
           <span className="aura-savings-pill">
             <CheckCircle2 size={13} /> You Save {money(savings)}
           </span>
         )}
+        {" "}
         <span className="aura-tax-text">Inclusive of all taxes &amp; Free Vedic Blessing</span>
       </div>
 

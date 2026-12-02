@@ -19,19 +19,19 @@ const DEVOTEE_AVATARS = [
   {
     name: "Aarav S.",
     city: "Varanasi",
-    initials: "अ",
+    initials: "AS",
     bg: "#7A280D"
   },
   {
     name: "Pooja M.",
     city: "Bengaluru",
-    initials: "पू",
+    initials: "PM",
     bg: "#9A5218"
   },
   {
     name: "Rajesh K.",
     city: "Haridwar",
-    initials: "रा",
+    initials: "RK",
     bg: "#5D2A12"
   }
 ];
@@ -692,16 +692,16 @@ export function HomeProductShowcase({ products = [], isLoading = false, override
 
             <div style={{ width: '1px', height: '18px', background: 'rgba(255,255,255,0.18)', flexShrink: 0 }} />
 
-            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', minWidth: 0 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '1px', minWidth: 0 }}>
               <span style={{
                 fontSize: '8.5px',
                 fontWeight: '500',
                 color: '#D5C2AF',
-                lineHeight: 1.1,
-                letterSpacing: '0.01em',
+                lineHeight: 1.15,
+                letterSpacing: '0.02em',
                 whiteSpace: 'nowrap'
               }}>
-                Chat with
+                Chat with{" "}
               </span>
               <span style={{
                 fontFamily: '"Cormorant Garamond", Georgia, serif',

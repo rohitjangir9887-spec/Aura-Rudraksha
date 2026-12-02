@@ -433,6 +433,10 @@ export function isPublicProduct(p) {
   if (!p) return false;
   const s = String(p.status || "").trim().toLowerCase();
   if (s === "draft" || s === "inactive" || s === "archived") return false;
+  const trimmedName = String(p.name || "").trim();
+  const primaryImg = (Array.isArray(p.images) && p.images[0]) || p.img || p.image || "";
+  const isPlaceholderImg = !primaryImg || String(primaryImg).includes("placeholder.svg");
+  if (/^\d{1,2}$/.test(trimmedName) && isPlaceholderImg) return false;
   return true;
 }
 
