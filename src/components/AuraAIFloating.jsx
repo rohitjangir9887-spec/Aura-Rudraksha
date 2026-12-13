@@ -47,6 +47,7 @@ import { AuraSuggestedActionsAccordion } from "./AuraSuggestedActionsAccordion";
 import { AuraActiveKundaliCard } from "./AuraActiveKundaliCard";
 import { AuraProductRecCard } from "./AuraProductRecCard";
 import { AuraPanditWorkspacePanel, PANDIT_ASTROLOGY_QUICK_TOPICS } from "./AuraPanditWorkspacePanel";
+import { AnswerDiagram, ChatPresentationSelector, presentationClass, SketchPhotoTool } from "./ChatPresentationTools";
 import "./AuraAIFloating.css";
 
 
@@ -114,6 +115,7 @@ export function AuraAIFloating() {
   // Shared persistent chat history
   const [messages, setMessages] = useState(() => auraChatStore.getMessages(mode));
   const [input, setInput] = useState("");
+  const [presentationMode, setPresentationMode] = useState("Auto");
   const [loading, setLoading] = useState(false);
 
   // Universal Touch & Screen Unlocker: Guarantees main UI and product clicks work 100% with zero touch lock
@@ -2165,7 +2167,7 @@ export function AuraAIFloating() {
                             }
                             return (
                               <>
-                                <div className="aura-ai-msg-text">
+                                <div className={`aura-ai-msg-text ${m.sender === "ai" ? `${presentationClass(presentationMode)} ${streamingMsgId === m.id ? "is-writing" : ""}` : ""}`}>
                                   {!m.text && m.sender === "ai" ? (
                                     <div className="aura-ai-inline-thinking">
                                       <Sparkles size={13} className="text-[#C69A45]" />
@@ -2181,6 +2183,7 @@ export function AuraAIFloating() {
                                       defaultChartStyle={mode === "panditji" ? panditPrefs.chartStyle : "auto"}
                                     />
                                   )}
+                                  {m.sender === "ai" && presentationMode === "Diagram" && <AnswerDiagram text={m.text} />}
                                 </div>
                                 {m.sender === "ai" && m.text && (
                                   <div className="aura-ai-voice-row">
@@ -2630,6 +2633,8 @@ export function AuraAIFloating() {
 
               {/* Input Footer */}
               <div className="aura-ai-footer">
+                <ChatPresentationSelector value={presentationMode} onChange={setPresentationMode} />
+                <SketchPhotoTool mode={presentationMode} />
                 <form 
                   onSubmit={e => {
                     e.preventDefault();

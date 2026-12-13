@@ -53,12 +53,17 @@ export async function saveImagekitCredentials({ publicKey, privateKey, urlEndpoi
   if (privateKey !== undefined) updateFields.imagekitPrivateKey = (privateKey || "").trim();
   if (urlEndpoint !== undefined) updateFields.imagekitUrlEndpoint = (urlEndpoint || "").trim().replace(/\/$/, "");
 
-  if (isDbConnected()) {
+  if (!isDbConnected()) {
+    throw new Error("MongoDB is unavailable. ImageKit credentials were not saved; reconnect the database and retry.");
+  }
+  try {
     await Setting.findOneAndUpdate(
       { id: "STORE_SETTINGS" },
       { $set: updateFields },
       { upsert: true }
-    ).catch(() => {});
+    );
+  } catch (error) {
+    throw new Error(`ImageKit credentials could not be saved to MongoDB: ${error?.message || "database write failed"}`);
   }
 
   // Invalidate cache
@@ -102,14 +107,15 @@ export async function getImagekitStatus() {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 15000);
     const authHeader = `Basic ${Buffer.from(privateKey + ":").toString("base64")}`;
-    const res = await fetch("https://api.imagekit.io/v1/files?limit=1", {
-      signal: controller.signal,
-      headers: {
-        Authorization: authHeader
-      }
-    });
-
-    clearTimeout(timeoutId);
+    let res;
+    try {
+      res = await fetch("https://api.imagekit.io/v1/files?limit=1", {
+        signal: controller.signal,
+        headers: { Authorization: authHeader }
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
     if (res.ok) {
       return {
         success: true,

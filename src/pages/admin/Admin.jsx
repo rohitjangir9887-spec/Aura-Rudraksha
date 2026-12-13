@@ -8,7 +8,7 @@ import { auraAiClient } from "../../lib/auraAiClient";
 import { authClient } from "../../lib/authClient";
 import {
   getPuterMediaStatus, signInToPuter, signOutPuter, uploadMedia, subscribePuterStatus,
-  getActiveStorageProvider, setActiveStorageProvider, getPcloudMediaStatus, getImagekitMediaStatus
+  getActiveStorageProvider, setActiveStorageProvider, getPcloudMediaStatus, getImagekitMediaStatus, getMediaStorageStats
 } from "../../lib/imageUtils";
 
 import { Link } from "react-router-dom";
@@ -293,8 +293,7 @@ export function Admin() {
       if (mountedRef.current && info) {
         setMediaInfo(info);
         if (info.connected) {
-          fetch("/api/upload/stats")
-            .then(res => res.json())
+          getMediaStorageStats()
             .then(mediaStatsRes => {
               if (mountedRef.current && mediaStatsRes.success) {
                 setMediaStats({
@@ -365,7 +364,7 @@ export function Admin() {
         setGenericUrl(url);
         emitToast("Media uploaded and registered successfully in MongoDB!", "success");
         // Force refresh stats
-        const statsRes = await fetch("/api/upload/stats").then(res => res.json()).catch(() => ({}));
+        const statsRes = await getMediaStorageStats().catch(() => ({}));
         if (statsRes.success) {
           setMediaStats({
             serverStorage: statsRes.serverStorage,
@@ -457,8 +456,7 @@ export function Admin() {
       setTopProducts(realProducts.slice(0, 5));
 
       // Fetch media statistics in background
-      fetch("/api/upload/stats")
-        .then(res => res.json())
+      getMediaStorageStats()
         .then(mediaStatsRes => {
           if (!mountedRef.current) return;
           if (mediaStatsRes && mediaStatsRes.success) {

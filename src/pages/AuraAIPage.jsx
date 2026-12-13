@@ -49,6 +49,7 @@ import { AuraSuggestedActionsAccordion } from "../components/AuraSuggestedAction
 import { AuraActiveKundaliCard } from "../components/AuraActiveKundaliCard";
 import { AuraProductRecCard } from "../components/AuraProductRecCard";
 import { AuraPanditWorkspacePanel, PANDIT_ASTROLOGY_QUICK_TOPICS } from "../components/AuraPanditWorkspacePanel";
+import { AnswerDiagram, ChatPresentationSelector, presentationClass, SketchPhotoTool } from "../components/ChatPresentationTools";
 import { useSeo } from "../hooks/useSeo";
 
 export function AuraAIPage() {
@@ -69,6 +70,7 @@ export function AuraAIPage() {
   // Shared persistent chat history per mode
   const [messages, setMessages] = useState(() => auraChatStore.getMessages(mode));
   const [input, setInput] = useState("");
+  const [presentationMode, setPresentationMode] = useState("Auto");
   const [loading, setLoading] = useState(false);
   const [conversationId, setConversationId] = useState(() => auraChatStore.getConversationId());
   const [addedItems, setAddedItems] = useState({});
@@ -1610,7 +1612,7 @@ export function AuraAIPage() {
                           }
                           return (
                             <>
-                              <div className="aura-ai-page-text">
+                              <div className={`aura-ai-page-text ${m.sender === "ai" ? `${presentationClass(presentationMode)} ${streamingMsgId === m.id ? "is-writing" : ""}` : ""}`}>
                                 {!m.text && m.sender === "ai" ? (
                                   <div className="aura-ai-inline-thinking">
                                     <Sparkles size={14} className="text-[#C69A45]" />
@@ -1626,6 +1628,7 @@ export function AuraAIPage() {
                                     defaultChartStyle={mode === "panditji" ? panditPrefs.chartStyle : "auto"}
                                   />
                                 )}
+                                {m.sender === "ai" && presentationMode === "Diagram" && <AnswerDiagram text={m.text} />}
                               </div>
                               {m.sender === "ai" && m.text && (
                                 <div className="aura-ai-voice-row">
@@ -1915,6 +1918,8 @@ export function AuraAIPage() {
 
             {/* Input Bar */}
             <div className="aura-ai-page-input-area">
+              <ChatPresentationSelector value={presentationMode} onChange={setPresentationMode} />
+              <SketchPhotoTool mode={presentationMode} />
               <form
                 onSubmit={e => {
                   e.preventDefault();

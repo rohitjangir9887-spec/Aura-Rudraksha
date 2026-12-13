@@ -592,7 +592,9 @@ export async function setActiveStorageProvider(provider) {
 
 export async function getPcloudMediaStatus() {
   try {
-    const res = await fetch("/api/upload/pcloud/status").then(r => r.json()).catch(() => ({}));
+    const headers = await getAdminStorageHeaders();
+    const response = await fetch("/api/upload/pcloud/status", { headers });
+    const res = await response.json().catch(() => ({}));
     if (res && typeof res.connected === "boolean") {
       return res;
     }
@@ -602,12 +604,30 @@ export async function getPcloudMediaStatus() {
 
 export async function getImagekitMediaStatus() {
   try {
-    const res = await fetch("/api/upload/imagekit/status").then(r => r.json()).catch(() => ({}));
+    const headers = await getAdminStorageHeaders();
+    const response = await fetch("/api/upload/imagekit/status", { headers });
+    const res = await response.json().catch(() => ({}));
     if (res && typeof res.connected === "boolean") {
       return res;
     }
   } catch (_) {}
   return { connected: false, status: "Not Configured", message: "ImageKit credentials not configured." };
+}
+
+async function getAdminStorageHeaders() {
+  let token = "";
+  try { token = await authClient.getToken(false, true) || ""; } catch (_) {}
+  if (!token && typeof localStorage !== "undefined") {
+    token = localStorage.getItem("aura_admin_token") || localStorage.getItem("aura_token") || "";
+  }
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export async function getMediaStorageStats() {
+  const response = await fetch("/api/upload/stats", { headers: await getAdminStorageHeaders(), cache: "no-store" });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.success) throw new Error(data.message || `Storage stats request failed (${response.status})`);
+  return data;
 }
 
 const DEMO_PRODUCT_IMAGES = new Set([
