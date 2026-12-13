@@ -2666,10 +2666,10 @@ export function AuraAIFloating() {
                     }}
                     placeholder={
                       isListening
-                        ? "Listening... boliyen..."
+                        ? "Listening…"
                         : mode === "panditji"
-                        ? "Poochiye Panditji se — Rashi, Rudraksha, Dharan Vidhi..."
-                        : "Poochiye — jaise '₹1000 ke andar Rudraksha'..."
+                        ? "पंडितजी से सवाल पूछें…"
+                        : "अपना सवाल पूछें…"
                     }
                     rows={1}
                     aria-label="अपना प्रश्न लिखें"
