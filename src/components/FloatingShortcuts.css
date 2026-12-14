@@ -142,3 +142,12 @@
 @media (max-width: 350px) {
   .aura-shortcuts-row .aura-shortcut-glyph { width: 16px; }
 }
+
+.aura-shortcuts-row button:focus-visible,
+.aura-tools-popup :is(button, summary):focus-visible {
+  outline: 2px solid #a86218;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .aura-shortcuts-row button:hover .aura-shortcut-glyph { transform: translateY(-1px); }
+}
