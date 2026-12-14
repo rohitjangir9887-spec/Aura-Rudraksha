@@ -229,7 +229,7 @@ export function PanditjiSection() {
           </div>
         </div>
 
-        <PanditjiHeader handleAskInChat={handleAskInChat} />
+        <PanditjiHeader handleAskInChat={handleAskInChat} onVoiceCall={() => auraChatStore.triggerChat("", "panditji", { voiceCall: true })} />
 
         {/* MAIN INTERACTIVE GRID: FORM / RESULT & VEDIC SHOWCASE */}
         <div className="aura-panditji-grid" style={{ minHeight: 'auto', gap: 20 }}>

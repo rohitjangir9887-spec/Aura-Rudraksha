@@ -565,6 +565,13 @@ export function AuraAIFloating() {
   }, [location.pathname, location.search, unlockScreenAndTouch, stopBackgroundAiExecution]);
 
   // Dedicated clean close handler - stops any active background AI stream immediately so UI never hangs
+  const openPanditCall = useCallback(() => {
+    stopBackgroundAiExecution();
+    setMode("panditji");
+    setMessages(auraChatStore.getMessages("panditji"));
+    setShowVoiceCall(true);
+  }, [stopBackgroundAiExecution]);
+
   const handleCloseChat = useCallback((e) => {
     if (e && typeof e.stopPropagation === "function") {
       e.stopPropagation();
@@ -825,6 +832,7 @@ export function AuraAIFloating() {
       }
       setIsDismissed(false);
       setIsOpen(true);
+      if (detail.voiceCall) openPanditCall();
       if (prompt && prompt.trim()) {
         setTimeout(() => {
           if (handleSendRef.current) {
@@ -834,7 +842,10 @@ export function AuraAIFloating() {
       }
     };
 
-    const handleTriggerChat = (e) => runTriggerPayload(e.detail);
+    const handleTriggerChat = (e) => {
+      if (e.detail?.voiceCall) auraChatStore.consumePendingTrigger();
+      runTriggerPayload(e.detail);
+    };
     window.addEventListener("aura_ai_trigger_chat", handleTriggerChat);
 
     // Consume queued trigger fired before AuraAIFloating finished lazy-mounting
@@ -858,7 +869,7 @@ export function AuraAIFloating() {
         clearInterval(timerRef.current);
       }
     };
-  }, [mode, setIsOpen]);
+  }, [mode, setIsOpen, openPanditCall]);
 
   // Scroll message area only when window first opens so existing history is visible
   useEffect(() => {
@@ -1800,6 +1811,10 @@ export function AuraAIFloating() {
                 <div className="aura-brand"><span aria-hidden="true">ॐ</span> Aura AI</div>
                 {/* Common Header Actions: History, Bookmark, Expand, Reset, Close */}
                 <div className="aura-ai-header-actions">
+                  <button type="button" className="aura-ai-call-header" onClick={openPanditCall}
+                    aria-label="पंडितजी से आवाज़ में बात करें" title="पंडितजी को कॉल करें" aria-haspopup="dialog">
+                    <Phone size={15} aria-hidden="true" /> <span>कॉल</span>
+                  </button>
                   <button
                     type="button"
                     onClick={(e) => {
@@ -1919,7 +1934,6 @@ export function AuraAIFloating() {
                 </button>
               </div>
 
-              {mode === "panditji" && <button type="button" className="aura-call-prompt" onClick={() => { stopBackgroundAiExecution(); setShowVoiceCall(true); }}><Phone size={14} aria-hidden="true" /> पंडितजी से आवाज़ में बात करें</button>}
               <FloatingShortcuts
                 key={mode}
                 mode={mode}

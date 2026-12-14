@@ -1043,17 +1043,19 @@ export const auraChatStore = {
     this.setMode(mode);
     this.setFloatingDismissed(false);
     this.setFloatingOpen(true);
-    _pendingTrigger = {
+    const trigger = {
       mode,
       prompt: String(prompt || ""),
+      voiceCall: Boolean(options?.voiceCall),
       startNewChat: Boolean(options?.startNewChat),
       createdAt: Date.now()
     };
+    _pendingTrigger = trigger;
     try {
       window.dispatchEvent(new Event("aura:open-ai"));
       window.dispatchEvent(
         new CustomEvent("aura_ai_trigger_chat", {
-          detail: { mode, prompt, startNewChat: Boolean(options?.startNewChat) }
+          detail: trigger
         })
       );
       window.dispatchEvent(new CustomEvent("aura_ai_open_change", { detail: true }));

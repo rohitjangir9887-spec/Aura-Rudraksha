@@ -319,4 +319,28 @@
     to { opacity: 1; transform: translateY(0); }
   }
 }
-.aura-floating-design .aura-call-prompt { align-self:center; display:inline-flex; align-items:center; gap:7px; min-height:32px; border:1px solid #dfbf92; border-radius:20px; background:#fff5e4; color:#754119; font-family:inherit; font-size:11px; font-weight:600; padding:6px 14px; margin:2px 0 4px; cursor:pointer; }
+
+#aura-ai-floating-panel .aura-ai-call-header {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  margin-right: 3px;
+  padding: 0 9px;
+  border: 1px solid #f4d79b;
+  border-radius: 9px;
+  background: #f6dba5;
+  color: #452416;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#aura-ai-floating-panel .aura-ai-call-header:hover { background: #ffedc7; }
+@media (max-width: 350px) {
+  #aura-ai-floating-panel .aura-ai-header { padding-inline: 8px 4px; }
+  #aura-ai-floating-panel .aura-ai-header .aura-ai-header-actions { gap: 0 !important; }
+  #aura-ai-floating-panel .aura-ai-call-header { padding-inline: 7px; }
+}
