@@ -83,3 +83,34 @@ describe("local drawings in production", () => {
     expect(create).not.toHaveBeenCalled();
   });
 });
+
+describe("visual NIM", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("uses the dedicated FLUX endpoint for arbitrary sketches and images", async () => {
+    vi.stubEnv("AURA_VISUAL_NIM_URL", "https://visual.example/v1/infer");
+    vi.stubEnv("AURA_VISUAL_NIM_TOKEN", "visual-token");
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3V8AAAAASUVORK5CYII=";
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ artifacts: [{ base64: png }] })));
+    vi.stubGlobal("fetch", fetcher);
+    for (const mode of ["Sketch", "Image"]) {
+      const result = await request({ mode, prompt: "bicycle against a mountain" });
+      expect(result.body.source).toBe("nim-image");
+      expect(result.body.visual).toMatchObject({ image: png, mime: "image/png" });
+    }
+    const [url, options] = fetcher.mock.calls[0];
+    expect(String(url)).toBe("https://visual.example/v1/infer");
+    expect(options.redirect).toBe("error");
+    expect(options.headers.Authorization).toBe("Bearer visual-token");
+    expect(JSON.parse(options.body)).toMatchObject({ steps: 4, prompt: expect.stringContaining("graphite pencil sketch") });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-raster output and leaves Image unavailable without a provider", async () => {
+    vi.stubEnv("AURA_VISUAL_NIM_URL", "");
+    expect((await request({ mode: "Image", prompt: "a bicycle" })).body.error).toBe("DRAWING_PROVIDER_UNAVAILABLE");
+    vi.stubEnv("AURA_VISUAL_NIM_URL", "https://visual.example/v1/infer");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ artifacts: [{ base64: "PHN2Zz4=" }] }))));
+    expect((await request({ mode: "Image", prompt: "a bicycle" })).statusCode).toBe(502);
+  });
+});

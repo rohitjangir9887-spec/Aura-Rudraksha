@@ -409,6 +409,7 @@ export function AuraAIFloating() {
   const autoContinuationCountRef = useRef(0);
   const activeAiMsgIdRef = useRef(null);
   const drawingRequest = useRef(null);
+  const recentVisuals = useRef(new Map());
   const frame = useRef(null);
 
   const stopBackgroundAiExecution = useCallback(() => {
@@ -699,6 +700,7 @@ export function AuraAIFloating() {
     const unsub = authClient.onAuthStateChanged(async (currentUser) => {
       const syncResult = auraChatStore.syncAuthSession(currentUser, mode);
       if (syncResult?.accountSwitched) {
+        recentVisuals.current.clear();
         auraAiClient.abortActiveStream();
         turnSeqRef.current++;
         if (isMounted) setLoading(false);
@@ -912,7 +914,7 @@ export function AuraAIFloating() {
     setShowJumpToBottom(false);
 
     const style = floatingStyle(styleOverride, textToSend, customBirthDetails);
-    const isDrawing = style === "Sketch" || style === "Diagram";
+    const isDrawing = ["Sketch", "Diagram", "Image"].includes(style);
     const isAstroQuery = !isDrawing && (
       mode === "panditji" ||
       /kundli|kundali|horoscope|birth chart|rashi|nakshatra|graha|dasha|mahadasha|antardasha|lagna|astrology|jyotish|dob|janma|milan|gun milan|ashtakoot|mulank|bhagyank|numerology|panchang|muhurat|rahu kaal|chakra|kaal sarp|pitra|kemadruma|sade sati|dhaiya|lal kitab|bhava|महादशा|अंतर्दशा|विंशोत्तरी|दशा|कुंडली|जन्मपत्रिका|राशि|नक्षत्र|लग्न|मांगलिक|साढ़े साती|साढ़े साती|ग्रह|दोष|भविष्य|विवाह योग|करियर योग|भाग्य|किस की महादशा|पंडित|पण्डित|शादी कब|नौकरी कब|विवाह|शनि|राहु|केतु|मंगल|गुरु|सूर्य|चंद्र|पंचांग|मुहूर्त|मिलान|गुण मिलान|मूलांक|भाग्यांक|अंक ज्योतिष|चक्र|कालसर्प|पितृ|केमद्रुम|नेपाली रुद्राक्ष|असली नकली|एक्स रे|प्राण प्रतिष्ठा|धारण विधि/i.test(textToSend || "")
@@ -973,19 +975,27 @@ export function AuraAIFloating() {
       const controller = new AbortController();
       drawingRequest.current = controller;
       setStreamingMsgId(null);
-      setStatusText(style === "Sketch" ? "स्केच बन रहा है…" : "आरेख बन रहा है…");
+      setStatusText(style === "Image" ? "इमेज बन रही है…" : style === "Sketch" ? "स्केच बन रहा है…" : "आरेख बन रहा है…");
       try {
         const drawing = await requestDrawing(userMsg.text, style, controller.signal);
         if (currentTurnSeq !== turnSeqRef.current) return;
+        const id = "art_" + Date.now();
+        const { image, ...drawingMeta } = drawing;
+        if (image) {
+          const images = recentVisuals.current;
+          if (images.size >= 6) images.delete(images.keys().next().value);
+          images.set(id, drawing);
+        }
         setMessages(auraChatStore.appendMessage({
-          id: "art_" + Date.now(), sender: "ai", text: drawing.title,
-          drawing, drawingPrompt: userMsg.text, timestamp: new Date().toISOString()
+          id, sender: "ai", text: drawing.title,
+          drawing: drawingMeta, drawingPrompt: userMsg.text, timestamp: new Date().toISOString()
         }, targetMode));
       } catch (error) {
         if (currentTurnSeq !== turnSeqRef.current || controller.signal.aborted) return;
-        setErrorOccurred(true);
         setMessages(auraChatStore.appendMessage({
           id: "art_error_" + Date.now(), sender: "ai", text: error.message,
+          drawingError: true, drawingMode: style,
+          drawingPrompt: error.retryable === false ? null : userMsg.text,
           timestamp: new Date().toISOString()
         }, targetMode));
       } finally {
@@ -2100,7 +2110,10 @@ export function AuraAIFloating() {
                                       defaultChartStyle={mode === "panditji" ? panditPrefs.chartStyle : "auto"}
                                     />
                                   )}
-                                  {m.sender === "ai" && m.drawing && <FloatingDrawing drawing={m.drawing} onReady={() => {
+                                  {m.drawing?.source === "nim-image" && !recentVisuals.current.has(m.id) && (
+                                    <small>यह चित्र इस सत्र से हट गया है। इसे फिर से बना सकते हैं।</small>
+                                  )}
+                                  {m.sender === "ai" && m.drawing && (m.drawing.source !== "nim-image" || recentVisuals.current.has(m.id)) && <FloatingDrawing drawing={m.drawing.source === "nim-image" ? recentVisuals.current.get(m.id) : m.drawing} onReady={() => {
                                     const body = bodyScrollRef.current;
                                     if (body && index === messages.length - 1 && !userHasScrolledUpRef.current) {
                                       body.scrollTop = body.scrollHeight;
@@ -2459,9 +2472,9 @@ export function AuraAIFloating() {
 
                             {m.sender === "ai" && (
                               <div className="aura-ai-msg-action-group">
-                                {m.drawing ? (
-                                  <button type="button" className="aura-ai-msg-action-btn" disabled={loading || !m.drawingPrompt}
-                                    onClick={() => handleSend(m.drawingPrompt, null, m.drawing.mode)}>दोबारा बनाएँ</button>
+                                {m.drawing || m.drawingError ? (
+                                  m.drawingPrompt && <button type="button" className="aura-ai-msg-action-btn" disabled={loading}
+                                    onClick={() => handleSend(m.drawingPrompt, null, m.drawing?.mode || m.drawingMode)}>दोबारा बनाएँ</button>
                                 ) : (() => {
                                   const isStreamingThis = streamingMsgId === m.id || (loading && activeAiMsgIdRef.current === m.id);
                                   const isIncomplete = isAuraResponseIncomplete(m.text, mode);

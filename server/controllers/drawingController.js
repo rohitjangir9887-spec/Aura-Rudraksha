@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { renderVisualNim } from "../services/visualNim.js";
 import { validateDrawing } from "../../shared/drawing.js";
 import { localDrawing } from "../../shared/localDrawing.js";
 import { NVIDIA_NIM_BASE_URL, resolveNvidiaKey } from "./auraAiController.js";
@@ -40,18 +41,29 @@ async function drawingClient() {
 
 export async function drawAura(req, res) {
   const { prompt, mode } = req.body || {};
-  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 2000 || !["Sketch", "Diagram"].includes(mode)) {
+  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 2000 || !["Sketch", "Diagram", "Image"].includes(mode)) {
     return res.status(400).json({ error: "INVALID_REQUEST", message: "Please describe the drawing in 1–2000 characters." });
   }
 
   const abort = new AbortController();
+  const deadline = AbortSignal.any([abort.signal, AbortSignal.timeout(24_000)]);
   const cancel = () => abort.abort();
   res.once("close", cancel);
   res.setHeader("Cache-Control", "no-store");
   let status = 503;
   let error = "DRAWING_PROVIDER_UNAVAILABLE";
   try {
-    const client = await drawingClient();
+    if (mode === "Sketch" || mode === "Image") {
+      try {
+        const visual = await renderVisualNim(prompt.trim(), mode, deadline);
+        if (visual && !abort.signal.aborted) return res.json({ visual, source: "nim-image" });
+      } catch (cause) {
+        status = cause.status === 429 ? 429 : cause.name === "TimeoutError" ? 504 : 502;
+        error = status === 429 ? "DRAWING_RATE_LIMITED" : status === 504 ? "DRAWING_TIMEOUT" : "DRAWING_PROVIDER_ERROR";
+      }
+    }
+    // Keep the combined request inside the serverless execution limit.
+    const client = mode === "Image" || status === 504 || abort.signal.aborted ? null : await drawingClient();
     if (client && !abort.signal.aborted) {
       const style = mode === "Sketch"
         ? "Compose a detailed graphite study with organic contours, texture, highlights and shading. No labels."
@@ -62,7 +74,7 @@ export async function drawAura(req, res) {
         chat_template_kwargs: { enable_thinking: false },
         max_tokens: 2800,
         temperature: 0.3
-      }, { signal: abort.signal });
+      }, { signal: deadline });
       const value = result.choices?.[0]?.message?.content;
       status = 502;
       error = "DRAWING_INVALID_OUTPUT";
@@ -75,7 +87,7 @@ export async function drawAura(req, res) {
     if (err.status === 429) {
       status = 429;
       error = "DRAWING_RATE_LIMITED";
-    } else if (err.name === "APIConnectionTimeoutError") {
+    } else if (["APIConnectionTimeoutError", "TimeoutError", "AbortError", "APIUserAbortError"].includes(err.name)) {
       status = 504;
       error = "DRAWING_TIMEOUT";
     } else if (error !== "DRAWING_INVALID_OUTPUT") {

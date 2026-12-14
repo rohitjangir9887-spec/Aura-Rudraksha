@@ -19,16 +19,28 @@ export async function requestDrawing(prompt, mode, signal) {
     if (signal?.aborted) throw error;
     throw new Error("कनेक्शन जाँचकर दोबारा कोशिश करें।");
   });
-  if (response.status === 429) throw new Error("कृपया थोड़ी देर बाद फिर से चित्र बनाएँ।");
-  if (response.status === 400) throw new Error("चित्र का वर्णन 1 से 2000 अक्षरों में लिखें।");
   const payload = await response.json().catch(() => null);
-  if (payload?.error === "DRAWING_PROVIDER_UNAVAILABLE") {
-    throw new Error("इस विषय का स्केच अभी उपलब्ध नहीं है। रुद्राक्ष, सूरजमुखी या बिल्ली का स्केच माँगें, या पेपरक्लिप से फ़ोटो चुनें।");
+  if (response.status === 429) throw new Error("चित्र बनाने की सीमा पूरी हुई। थोड़ी देर बाद फिर कोशिश करें।");
+  if (response.status === 400) {
+    throw Object.assign(new Error("चित्र का वर्णन 1 से 2000 अक्षरों में लिखें।"), { retryable: false });
   }
-  if (!response.ok) throw new Error("यह चित्र नहीं बन पाया। दोबारा कोशिश करें या पेपरक्लिप से फ़ोटो चुनें।");
+  if (payload?.error === "DRAWING_PROVIDER_UNAVAILABLE") {
+    throw Object.assign(new Error("टेक्स्ट से नया चित्र बनाने की सेवा अभी उपलब्ध नहीं है। किसी फ़ोटो का स्केच बनाने के लिए पेपरक्लिप दबाएँ।"), { retryable: false });
+  }
+  if (!response.ok) throw new Error("चित्र बनाने में दिक्कत आई। कृपया दोबारा कोशिश करें।");
+  if (payload?.source === "nim-image" && isVisualImage(payload.visual)) {
+    return { ...payload.visual, mode, source: "nim-image" };
+  }
   const drawing = validateDrawing(payload?.drawing);
   if (!drawing) throw new Error("चित्र के निर्देश अधूरे हैं। कृपया फिर कोशिश करें।");
   return { ...drawing, mode, source: payload.source === "nim" ? "nim" : "local" };
+}
+
+function isVisualImage(visual) {
+  if (typeof visual?.image !== "string" || visual.image.length > 1_250_000) return false;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(visual.image)) return false;
+  return (visual.mime === "image/png" && visual.image.startsWith("iVBORw0KGgo"))
+    || (visual.mime === "image/jpeg" && visual.image.startsWith("/9j/"));
 }
 
 // Generate geometry from the validated subset only. Labels always remain plain text.
@@ -111,6 +123,10 @@ export function FloatingDrawing({ drawing, onReady }) {
 
   useEffect(() => {
     setError(false);
+    if (isVisualImage(drawing)) {
+      setUrl("data:" + drawing.mime + ";base64," + drawing.image);
+      return;
+    }
     const safe = validateDrawing({ title: drawing?.title, commands: drawing?.commands });
     if (!safe) { setUrl(""); setError(true); return; }
     const source = URL.createObjectURL(drawingBlob(safe, drawing.mode === "Diagram"));
@@ -122,9 +138,9 @@ export function FloatingDrawing({ drawing, onReady }) {
     setError(false);
     try {
       const canvas = document.createElement("canvas");
-      canvas.width = 2496;
-      canvas.height = 2096;
       await image.current.decode();
+      canvas.width = drawing.image ? image.current.naturalWidth : 2496;
+      canvas.height = drawing.image ? image.current.naturalHeight : 2096;
       const context = canvas.getContext("2d");
       context.drawImage(image.current, 0, 0, canvas.width, canvas.height);
       const png = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
@@ -146,7 +162,7 @@ export function FloatingDrawing({ drawing, onReady }) {
           <Maximize2 size={14} /> Zoom
         </button>
         <button type="button" onClick={downloadPng}><Download size={14} /> PNG</button>
-        <a href={url} download="aura-drawing.svg"><Download size={14} /> SVG</a>
+        {!drawing.image && <a href={url} download="aura-drawing.svg"><Download size={14} /> SVG</a>}
       </div>
       <dialog ref={preview} aria-label={drawing.title} onKeyDown={e => e.stopPropagation()}>
         <div className="aura-drawing-actions">
