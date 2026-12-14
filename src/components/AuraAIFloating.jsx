@@ -13,7 +13,7 @@ import {
   Check, 
   ChevronRight, 
   ChevronDown,
-  ChevronLeft,
+  Zap,
   Package, 
   ShieldCheck, 
   MessageCircle,
@@ -40,14 +40,17 @@ import { AuraAIMessageContent } from "./AuraAIMessageContent";
 import { VoiceReader } from "./VoiceReader";
 import { AuraAIChatHistoryModal } from "./AuraAIChatHistoryModal";
 import { AuraAISavedKundaliModal } from "./AuraAISavedKundaliModal";
+import { FloatingBirthForm, FloatingNumerology } from "./FloatingVedicForms";
 import { PanditJiVedicTools } from "./PanditJiVedicTools";
-import { AuraCommandDock } from "./AuraCommandDock";
+import { FloatingShortcuts } from "./FloatingShortcuts";
 import { AuraQuickAiAssistantCard } from "./AuraQuickAiAssistantCard";
 import { AuraSuggestedActionsAccordion } from "./AuraSuggestedActionsAccordion";
 import { AuraActiveKundaliCard } from "./AuraActiveKundaliCard";
 import { AuraProductRecCard } from "./AuraProductRecCard";
-import { AuraPanditWorkspacePanel, PANDIT_ASTROLOGY_QUICK_TOPICS } from "./AuraPanditWorkspacePanel";
-import { AnswerDiagram, ChatPresentationSelector, presentationClass, SketchPhotoTool } from "./ChatPresentationTools";
+import { PANDIT_ASTROLOGY_QUICK_TOPICS } from "./AuraPanditWorkspacePanel";
+import { floatingStyle } from "../lib/floatingStyle";
+import { FloatingDrawing, requestDrawing } from "./FloatingDrawing";
+import { ChatPresentationSelector, presentationClass, SketchPhotoTool } from "./ChatPresentationTools";
 import "./AuraAIFloating.css";
 
 
@@ -403,10 +406,12 @@ export function AuraAIFloating() {
   const turnSeqRef = useRef(0);
   const autoContinuationCountRef = useRef(0);
   const activeAiMsgIdRef = useRef(null);
-  const [windowSize, setWindowSize] = useState({ width: 1200, height: 800 });
+  const drawingRequest = useRef(null);
+  const frame = useRef(null);
 
   const stopBackgroundAiExecution = useCallback(() => {
     try {
+      drawingRequest.current?.abort();
       auraAiClient.abortActiveStream();
     } catch (_) {}
     turnSeqRef.current++;
@@ -430,15 +435,24 @@ export function AuraAIFloating() {
   }, []);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const handleResize = () => {
-        setWindowSize({ width: window.innerWidth, height: window.innerHeight });
-      };
-      handleResize();
-      window.addEventListener("resize", handleResize);
-      return () => window.removeEventListener("resize", handleResize);
-    }
-  }, []);
+    if (!isOpen) return;
+    const viewport = window.visualViewport;
+    const resize = () => {
+      const height = viewport?.height ?? window.innerHeight;
+      frame.current?.style.setProperty("--visible-height", height + "px");
+      frame.current?.style.setProperty("--visible-top", (viewport?.offsetTop || 0) + "px");
+      frame.current?.classList.toggle("short-screen", height < 500);
+    };
+    resize();
+    viewport?.addEventListener("resize", resize);
+    viewport?.addEventListener("scroll", resize);
+    window.addEventListener("resize", resize);
+    return () => {
+      viewport?.removeEventListener("resize", resize);
+      viewport?.removeEventListener("scroll", resize);
+      window.removeEventListener("resize", resize);
+    };
+  }, [isOpen]);
 
   // Dynamic AI suggestion keywords generator based on conversation context
   const dynamicSuggestions = useMemo(() => {
@@ -564,6 +578,7 @@ export function AuraAIFloating() {
     setShowChatHistoryModal(false);
     setShowSavedKundaliModal(false);
     setShowNotepad(false);
+    setShowVedicToolsModal(false);
     setShowBirthForm(false);
     setOrderModalProduct(null);
     unlockScreenAndTouch();
@@ -584,20 +599,12 @@ export function AuraAIFloating() {
       return;
     }
 
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        handleCloseChat();
-      }
-    };
-
     const handlePopState = () => {
       handleCloseChat();
     };
 
-    window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("popstate", handlePopState);
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("popstate", handlePopState);
       unlockScreenAndTouch();
     };
@@ -848,20 +855,22 @@ export function AuraAIFloating() {
     prevIsOpenRef.current = isOpen;
   }, [isOpen]);
 
-  // Keyboard Escape listener to close floating window or modal
   useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        if (orderModalProduct) {
-          setOrderModalProduct(null);
-        } else if (isOpen) {
-          handleCloseChat();
-        }
-      }
+    if (!isOpen) return;
+    const dismiss = (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (orderModalProduct) setOrderModalProduct(null);
+      else if (showNotepad) setShowNotepad(false);
+      else if (showVedicToolsModal) setShowVedicToolsModal(false);
+      else if (showChatHistoryModal) setShowChatHistoryModal(false);
+      else if (showSavedKundaliModal) setShowSavedKundaliModal(false);
+      else if (showBirthForm) setShowBirthForm(false);
+      else if (isFullWindow) setIsFullWindow(false);
+      else handleCloseChat();
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, orderModalProduct, handleCloseChat]);
+    window.addEventListener("keydown", dismiss);
+    return () => window.removeEventListener("keydown", dismiss);
+  }, [isOpen, orderModalProduct, handleCloseChat, showNotepad, showVedicToolsModal, showChatHistoryModal, showSavedKundaliModal, showBirthForm, isFullWindow]);
 
   const path = (location.pathname || "").toLowerCase();
   const isAdminPage = path.startsWith("/admin");
@@ -878,12 +887,13 @@ export function AuraAIFloating() {
     return null;
   }
 
-  const handleSend = async (customText = null, customBirthDetails = null) => {
+  const handleSend = async (customText = null, customBirthDetails = null, styleOverride = presentationMode) => {
     const textToSend = customText || input;
     if ((!textToSend || !textToSend.trim()) && !customBirthDetails) return;
 
     // 1. Immediately abort active stream and increment sequence to discard superseded events
     auraAiClient.abortActiveStream();
+    drawingRequest.current?.abort();
     const currentTurnSeq = ++turnSeqRef.current;
     if (timerRef.current) {
       clearInterval(timerRef.current);
@@ -894,7 +904,9 @@ export function AuraAIFloating() {
     isNearBottomRef.current = true;
     setShowJumpToBottom(false);
 
-    const isAstroQuery = (
+    const style = floatingStyle(styleOverride, textToSend, customBirthDetails);
+    const isDrawing = style === "Sketch" || style === "Diagram";
+    const isAstroQuery = !isDrawing && (
       mode === "panditji" ||
       /kundli|kundali|horoscope|birth chart|rashi|nakshatra|graha|dasha|mahadasha|antardasha|lagna|astrology|jyotish|dob|janma|milan|gun milan|ashtakoot|mulank|bhagyank|numerology|panchang|muhurat|rahu kaal|chakra|kaal sarp|pitra|kemadruma|sade sati|dhaiya|lal kitab|bhava|महादशा|अंतर्दशा|विंशोत्तरी|दशा|कुंडली|जन्मपत्रिका|राशि|नक्षत्र|लग्न|मांगलिक|साढ़े साती|साढ़े साती|ग्रह|दोष|भविष्य|विवाह योग|करियर योग|भाग्य|किस की महादशा|पंडित|पण्डित|शादी कब|नौकरी कब|विवाह|शनि|राहु|केतु|मंगल|गुरु|सूर्य|चंद्र|पंचांग|मुहूर्त|मिलान|गुण मिलान|मूलांक|भाग्यांक|अंक ज्योतिष|चक्र|कालसर्प|पितृ|केमद्रुम|नेपाली रुद्राक्ष|असली नकली|एक्स रे|प्राण प्रतिष्ठा|धारण विधि/i.test(textToSend || "")
     );
@@ -948,6 +960,32 @@ export function AuraAIFloating() {
     setStatusText(getDynamicThinkingStatus(0, targetMode));
     setElapsedTime(0);
     setLoading(true);
+
+    if (isDrawing) {
+      const controller = new AbortController();
+      drawingRequest.current = controller;
+      setStreamingMsgId(null);
+      setStatusText(style === "Sketch" ? "स्केच बन रहा है…" : "आरेख बन रहा है…");
+      try {
+        const drawing = await requestDrawing(userMsg.text, style, controller.signal);
+        if (currentTurnSeq !== turnSeqRef.current) return;
+        setMessages(auraChatStore.appendMessage({
+          id: "art_" + Date.now(), sender: "ai", text: drawing.title,
+          drawing, drawingPrompt: userMsg.text, timestamp: new Date().toISOString()
+        }, targetMode));
+      } catch (error) {
+        if (currentTurnSeq !== turnSeqRef.current || controller.signal.aborted) return;
+        setErrorOccurred(true);
+        setMessages(auraChatStore.appendMessage({
+          id: "art_error_" + Date.now(), sender: "ai", text: error.message,
+          timestamp: new Date().toISOString()
+        }, targetMode));
+      } finally {
+        if (drawingRequest.current === controller) drawingRequest.current = null;
+        if (currentTurnSeq === turnSeqRef.current) setLoading(false);
+      }
+      return;
+    }
 
     timerRef.current = setInterval(() => {
       setElapsedTime((prev) => {
@@ -1008,7 +1046,7 @@ export function AuraAIFloating() {
           const liveMsg = {
             id: aiMsgId,
             sender: "ai",
-            text: cleanText,
+            text: cleanText, presentation: style,
             products: (partialData?.products && partialData.products.length > 0) ? partialData.products : [],
             coupons: (partialData?.coupons && partialData.coupons.length > 0) ? partialData.coupons : [],
             orderInfo: partialData?.orderInfo || null,
@@ -1083,7 +1121,7 @@ export function AuraAIFloating() {
           const aiMsg = {
             id: aiMsgId,
             sender: "ai",
-            text: cleanText,
+            text: cleanText, presentation: style,
             products: finalData.products || [],
             coupons: finalData.coupons || [],
             orderInfo: finalData.orderInfo || null,
@@ -1208,6 +1246,7 @@ export function AuraAIFloating() {
     const prompt = "कृपया पिछले उत्तर को जहाँ से रुका था, वहीं से बिना कोई प्रारंभिक वाक्य या नमस्कार दोहराए आगे जारी रखें और पूरा करें। यदि उत्तर पहले ही पूर्ण हो चुका है, तो कुछ भी दोहराएं नहीं। (Please continue the rest of the answer seamlessly right from where it stopped without repeating any previous text).";
 
     auraAiClient.abortActiveStream();
+    drawingRequest.current?.abort();
     const currentTurnSeq = ++turnSeqRef.current;
     activeAiMsgIdRef.current = targetMsg.id;
     setStreamingMsgId(targetMsg.id);
@@ -1718,7 +1757,7 @@ export function AuraAIFloating() {
       {/* 3. Aura AI Window - Deterministic instant unmount on close so touch underneath is 100% free */}
       {isOpen && (
         <div
-          key="aura-ai-floating-window-container"
+          key="aura-ai-floating-window-container" ref={frame}
           className={`aura-ai-floating-container aura-instant-window-in ${isFullWindow ? "aura-ai-floating-container-full" : ""}`}
           style={{ pointerEvents: "none" }}
         >
@@ -1730,51 +1769,8 @@ export function AuraAIFloating() {
               style={{ transformOrigin: isFullWindow ? "center center" : "bottom left", pointerEvents: "auto" }}
               onClick={(e) => e.stopPropagation()}
             >
-              {/* iOS Style Top Grabber Bar Handle (visual handle) */}
-              {!isFullWindow && (
-                <div
-                  className={`aura-ai-ios-grabber-wrap ${mode === "panditji" ? "is-panditji" : ""}`}
-                >
-                  <div className="aura-ai-ios-grabber" />
-                </div>
-              )}
-
-              {/* PART 1 – COMMON HEADER */}
-              <div
-                className={`aura-ai-header ${!isFullWindow ? "aura-ai-header-draggable" : ""} ${mode === "panditji" ? "aura-ai-header-panditji" : ""}`}
-                style={{ userSelect: "none", WebkitUserSelect: "none" }}
-              >
-                <div className="aura-ai-header-left">
-                  {/* Back Button */}
-                  <button
-                    type="button"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={handleCloseChat}
-                    className="aura-ai-header-back-btn"
-                    title="वापस वेबसाइट पर जाएं (Back)"
-                    aria-label="Back"
-                  >
-                    <ChevronLeft size={14} strokeWidth={2.4} />
-                    <span className="aura-ai-back-text">वापस</span>
-                  </button>
-
-                  {/* AI Logo */}
-                  <div className={`aura-ai-avatar ${mode === "panditji" ? "aura-ai-avatar-panditji" : ""}`}>
-                    {mode === "panditji" ? (
-                      <span className="text-[13px] font-bold leading-none">ॐ</span>
-                    ) : (
-                      <Sparkles size={13} strokeWidth={2.2} />
-                    )}
-                  </div>
-
-                  {/* AI Name + Online Status + Language Info */}
-                  <div className="aura-ai-header-info">
-                    <div className="aura-ai-title">
-                      <span>{mode === "panditji" ? "AI पंडितजी" : "Aura Rudraksha"}</span>
-                    </div>
-                  </div>
-                </div>
-
+              <div className="aura-ai-header">
+                <div className="aura-brand"><span aria-hidden="true">ॐ</span> Aura AI</div>
                 {/* Common Header Actions: History, Bookmark, Expand, Reset, Close */}
                 <div className="aura-ai-header-actions">
                   <button
@@ -1824,22 +1820,6 @@ export function AuraAIFloating() {
 
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      handleNewChat();
-                    }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    className={`aura-ai-btn-icon aura-ai-btn-newchat ${isRefreshing ? "aura-ai-btn-refreshing" : ""}`}
-                    title="Reset / New Chat"
-                    aria-label="Reset Chat"
-                    disabled={isRefreshing}
-                  >
-                    <RotateCcw size={13} strokeWidth={2.1} />
-                  </button>
-
-                  <button
-                    type="button"
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={handleCloseChat}
                     className="aura-ai-btn-icon aura-ai-btn-close"
@@ -1864,7 +1844,8 @@ export function AuraAIFloating() {
                 <button
                   onClick={() => {
                     triggerHaptic("light");
-                    auraAiClient.abortActiveStream();
+                    stopBackgroundAiExecution();
+                    setShowVedicToolsModal(false);
                     if (timerRef.current) {
                       clearInterval(timerRef.current);
                       timerRef.current = null;
@@ -1881,13 +1862,14 @@ export function AuraAIFloating() {
                   aria-selected={mode === "standard"}
                 >
                   <span className="aura-ai-mode-btn-label">
-                    <Sparkles size={12} strokeWidth={2.1} /> Quick AI
+                    <Zap size={14} fill="currentColor" /> Quick AI
                   </span>
                 </button>
                 <button
                   onClick={() => {
                     triggerHaptic("light");
-                    auraAiClient.abortActiveStream();
+                    stopBackgroundAiExecution();
+                    setShowVedicToolsModal(false);
                     if (timerRef.current) {
                       clearInterval(timerRef.current);
                       timerRef.current = null;
@@ -1908,56 +1890,57 @@ export function AuraAIFloating() {
                 </button>
               </div>
 
-              {/* Panditji workspace */}
-              {mode === "panditji" && (
+              <FloatingShortcuts
+                key={mode}
+                mode={mode}
+                onNew={() => {
+                  setShowVedicToolsModal(false);
+                  setShowBirthForm(false);
+                  handleNewChat();
+                }}
+                birthOpen={showBirthForm}
+                toolsActive={showVedicToolsModal}
+                onKundli={() => {
+                  setShowVedicToolsModal(false);
+                  if (mode !== "panditji") {
+                    stopBackgroundAiExecution();
+                    setErrorOccurred(false);
+                    setMode("panditji");
+                  }
+                  setShowBirthForm(prev => !prev);
+                }}
+                onSaved={() => setShowSavedKundaliModal(true)}
+                onNotes={() => {
+                  fetchNotes();
+                  setShowNotepad(true);
+                }}
+                onHistory={() => setShowChatHistoryModal(true)}
+                onVedic={tab => {
+                  setShowBirthForm(false);
+                  setVedicToolsTab(tab);
+                  setShowVedicToolsModal(true);
+                }}
+                onAsk={query => {
+                  setShowVedicToolsModal(false);
+                  handleSend(query, null, "Normal Text");
+                }}
+                prefs={panditPrefs}
+                onPreference={patch => setPanditPrefs(auraChatStore.savePanditPreferences(patch))}
+                suggestions={dynamicSuggestions}
+                conversationId={conversationId}
+                sessions={savedPanditSessions}
+                onSession={id => {
+                  stopBackgroundAiExecution();
+                  const switched = auraChatStore.switchToSession(id, "panditji");
+                  if (switched) {
+                    setConversationId(switched.conversationId);
+                    setMessages(switched.messages);
+                    setSavedPanditSessions(auraChatStore.getSavedSessions("panditji"));
+                  }
+                }}
+              />
+              {mode === "panditji" && activeBirthDetails && (
                 <div className="aura-pandit-top-area">
-                  <AuraPanditWorkspacePanel
-                    onOpenNotes={() => {
-                      fetchNotes();
-                      setShowNotepad(true);
-                    }}
-                    conversationId={conversationId}
-                    savedSessions={savedPanditSessions}
-                    onNewChat={() => {
-                      auraAiClient.abortActiveStream();
-                      turnSeqRef.current++;
-                      setLoading(false);
-                      const { newConvId, messages: fresh } = auraChatStore.startNewSession("panditji");
-                      setConversationId(newConvId);
-                      setMessages(fresh);
-                      setSavedPanditSessions(auraChatStore.getSavedSessions("panditji"));
-                      emitToast("नया पंडित जी चैट बन गया", "success");
-                    }}
-                    onSelectSession={(sessId) => {
-                      auraAiClient.abortActiveStream();
-                      turnSeqRef.current++;
-                      setLoading(false);
-                      const switched = auraChatStore.switchToSession(sessId, "panditji");
-                      if (switched) {
-                        setConversationId(switched.conversationId);
-                        setMessages(switched.messages);
-                        setSavedPanditSessions(auraChatStore.getSavedSessions("panditji"));
-                      }
-                    }}
-                    onToggleBirthForm={() => setShowBirthForm((prev) => !prev)}
-                    onOpenSavedKundalis={() => setShowSavedKundaliModal(true)}
-                    onOpenHistory={() => setShowChatHistoryModal(true)}
-                    onSendQuickPrompt={(q) => handleSend(q)}
-                    panditPrefs={panditPrefs}
-                    onChangePanditPref={(patch) => {
-                      const next = auraChatStore.savePanditPreferences(patch);
-                      setPanditPrefs(next);
-                    }}
-                    onOpenVedicTool={(tabId) => {
-                      setVedicToolsTab(tabId || "milan");
-                      setShowVedicToolsModal(true);
-                    }}
-                    onOpenVedicTools={(tabId) => {
-                      setVedicToolsTab(tabId || "milan");
-                      setShowVedicToolsModal(true);
-                    }}
-                  />
-
                   <AuraActiveKundaliCard
                     activeBirthDetails={activeBirthDetails}
                     collapsed={isKundliCardCollapsed}
@@ -1987,114 +1970,23 @@ export function AuraAIFloating() {
                 </div>
               )}
 
-              {/* Interactive Kundli Birth Details Form Card */}
-              {showBirthForm && (
-                <div className="aura-birth-form-drawer aura-gpu-slide-in">
-                    <div className="aura-birth-form-head">
-                      <div className="aura-birth-form-title">
-                        <span>ॐ</span>
-                        <span>पंडित जी हेतु जन्म विवरण (Vedic Birth Details)</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setShowBirthForm(false)}
-                        className="aura-birth-form-close"
-                      >
-                        ✕ बंद करें
-                      </button>
-                    </div>
-
-                    <form onSubmit={handleBirthFormSubmit}>
-                      <div className="aura-birth-form-grid">
-                        <div>
-                          <label className="aura-birth-form-label">
-                            आपका नाम (Name) *
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            placeholder="उदा. राहुल शर्मा"
-                            value={birthForm.name}
-                            onChange={(e) => setBirthForm({ ...birthForm, name: e.target.value })}
-                            className="aura-birth-form-input"
-                          />
-                        </div>
-                        <div>
-                          <label className="aura-birth-form-label">
-                            जन्म तिथि (DOB) *
-                          </label>
-                          <input
-                            type="date"
-                            required
-                            value={birthForm.dob}
-                            onChange={(e) => setBirthForm({ ...birthForm, dob: e.target.value })}
-                            className="aura-birth-form-input"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="aura-birth-form-grid">
-                        <div>
-                          <label className="aura-birth-form-label">
-                            जन्म स्थान (City) *
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            placeholder="उदा. जयपुर, राजस्थान"
-                            value={birthForm.place}
-                            onChange={(e) => setBirthForm({ ...birthForm, place: e.target.value })}
-                            className="aura-birth-form-input"
-                          />
-                        </div>
-                        <div>
-                          <label className="aura-birth-form-label">
-                            जन्म समय (Birth Time)
-                          </label>
-                          <input
-                            type="time"
-                            value={birthForm.time}
-                            onChange={(e) => setBirthForm({ ...birthForm, time: e.target.value })}
-                            className="aura-birth-form-input"
-                          />
-                        </div>
-                      </div>
-
-                      <div style={{ marginBottom: "8px" }}>
-                        <label className="aura-birth-form-label">
-                          मुख्य संकल्प / समस्या (Primary Concern)
-                        </label>
-                        <select
-                          value={birthForm.concern}
-                          onChange={(e) => setBirthForm({ ...birthForm, concern: e.target.value })}
-                          className="aura-birth-form-input"
-                        >
-                          <option value="all">संपूर्ण जीवन मार्गदर्शन (All Concerns)</option>
-                          <option value="career">नौकरी, पदोन्नति व नेतृत्व (Career)</option>
-                          <option value="business">व्यापार व व्यवसाय वृद्धि (Business)</option>
-                          <option value="finance">धन समृद्धि व ऋण मुक्ति (Wealth)</option>
-                          <option value="health">स्वास्थ्य, ऊर्जा व दीर्घायु (Health)</option>
-                          <option value="peace">मानसिक शांति व एकाग्रता (Mental Peace)</option>
-                          <option value="marriage">विवाह व दांपत्य सुख (Marriage)</option>
-                          <option value="love">प्रेम संबंध व आकर्षण (Relationships)</option>
-                          <option value="family">पारिवारिक शांति व सद्भाव (Family)</option>
-                          <option value="children">संतान सुख व कल्याण (Children)</option>
-                          <option value="education">विद्या, पढ़ाई व परीक्षा (Education)</option>
-                          <option value="property">भूमि, भवन व वाहन सुख (Property)</option>
-                          <option value="foreign_travel">विदेश यात्रा योग (Foreign Travel)</option>
-                          <option value="legal">कोर्ट-कचहरी व सुरक्षा (Protection)</option>
-                          <option value="shani_dosha">शनि साढ़े साती व राहु-केतु शांति (Dosha Shanti)</option>
-                          <option value="spiritual">आध्यात्मिक उन्नति व साधना (Spiritual)</option>
-                          <option value="general">सर्वकल्याण व रक्षा (General)</option>
-                          <option value="custom">अन्य विशेष संकल्प (Custom)</option>
-                        </select>
-                      </div>
-
-                      <button type="submit" className="aura-birth-form-submit">
-                        पंडित जी को कुंडली भेजें (Analyze Kundli)
-                      </button>
-                    </form>
-                </div>
+              {showVedicToolsModal && vedicToolsTab === "numerology" ? (
+                <FloatingNumerology
+                  birth={activeBirthDetails}
+                  onClose={() => setShowVedicToolsModal(false)}
+                  onAsk={(promptText) => {
+                    skipNextModeResetRef.current = true;
+                    setMode("panditji");
+                    handleSend(promptText, null, "Normal Text");
+                  }}
+                />
+              ) : showBirthForm && (
+                <FloatingBirthForm
+                  value={birthForm}
+                  onChange={setBirthForm}
+                  onClose={() => setShowBirthForm(false)}
+                  onSubmit={handleBirthFormSubmit}
+                />
               )}
 
               {/* Messages Body with Date & Time dividers & Smooth Refresh Transitions */}
@@ -2167,7 +2059,7 @@ export function AuraAIFloating() {
                             }
                             return (
                               <>
-                                <div className={`aura-ai-msg-text ${m.sender === "ai" ? `${presentationClass(presentationMode)} ${streamingMsgId === m.id ? "is-writing" : ""}` : ""}`}>
+                                <div className={`aura-ai-msg-text ${m.sender === "ai" ? `${presentationClass(m.presentation)} ${streamingMsgId === m.id ? "is-writing" : ""}` : ""}`}>
                                   {!m.text && m.sender === "ai" ? (
                                     <div className="aura-ai-inline-thinking">
                                       <Sparkles size={13} className="text-[#C69A45]" />
@@ -2183,7 +2075,12 @@ export function AuraAIFloating() {
                                       defaultChartStyle={mode === "panditji" ? panditPrefs.chartStyle : "auto"}
                                     />
                                   )}
-                                  {m.sender === "ai" && presentationMode === "Diagram" && <AnswerDiagram text={m.text} />}
+                                  {m.sender === "ai" && m.drawing && <FloatingDrawing drawing={m.drawing} onReady={() => {
+                                    const body = bodyScrollRef.current;
+                                    if (body && index === messages.length - 1 && !userHasScrolledUpRef.current) {
+                                      body.scrollTop = body.scrollHeight;
+                                    }
+                                  }} />}
                                 </div>
                                 {m.sender === "ai" && m.text && (
                                   <div className="aura-ai-voice-row">
@@ -2537,7 +2434,10 @@ export function AuraAIFloating() {
 
                             {m.sender === "ai" && (
                               <div className="aura-ai-msg-action-group">
-                                {(() => {
+                                {m.drawing ? (
+                                  <button type="button" className="aura-ai-msg-action-btn" disabled={loading || !m.drawingPrompt}
+                                    onClick={() => handleSend(m.drawingPrompt, null, m.drawing.mode)}>दोबारा बनाएँ</button>
+                                ) : (() => {
                                   const isStreamingThis = streamingMsgId === m.id || (loading && activeAiMsgIdRef.current === m.id);
                                   const isIncomplete = isAuraResponseIncomplete(m.text, mode);
                                   const isWelcomeMsg = Boolean(m.id?.startsWith("init_welcome") || m.id?.startsWith("init_standard_") || m.id?.startsWith("init_panditji_"));
@@ -2602,6 +2502,7 @@ export function AuraAIFloating() {
                           </div>
                         </div>
                       </div>
+                      <div id={`photo-after-${m.id}`} className="aura-photo-slot" />
                     </React.Fragment>
                   );
                 })}
@@ -2633,24 +2534,15 @@ export function AuraAIFloating() {
 
               {/* Input Footer */}
               <div className="aura-ai-footer">
-                <ChatPresentationSelector value={presentationMode} onChange={setPresentationMode} />
-                <SketchPhotoTool mode={presentationMode} />
                 <form 
                   onSubmit={e => {
                     e.preventDefault();
                     handleSend();
                   }}
-                  className="aura-ai-input-box"
+                  className="aura-ai-input-box aura-compose"
                 >
-                  <button
-                    type="button"
-                    onClick={handleMicToggle}
-                    className={`aura-ai-mic-btn ${isListening ? "listening" : ""}`}
-                    title={isListening ? "Stop listening" : "Voice input"}
-                    aria-label="Voice input"
-                  >
-                    {isListening ? <MicOff size={13} className="aura-ai-mic-pulse" /> : <Mic size={13} />}
-                  </button>
+                  <ChatPresentationSelector value={presentationMode} onChange={setPresentationMode} compact />
+                  <SketchPhotoTool key={mode + conversationId} compact afterId={messages.at(-1)?.id} bodyRef={bodyScrollRef} />
                   <textarea
                     ref={textareaRef}
                     value={input}
@@ -2668,26 +2560,29 @@ export function AuraAIFloating() {
                       isListening
                         ? "Listening…"
                         : mode === "panditji"
-                        ? "पंडितजी से सवाल पूछें…"
-                        : "अपना सवाल पूछें…"
+                        ? "प्रश्न लिखें…"
+                        : "सवाल पूछें…"
                     }
                     rows={1}
                     aria-label="अपना प्रश्न लिखें"
                     className="aura-ai-input-field aura-ai-textarea"
                   />
+                  <button
+                    type="button"
+                    onClick={handleMicToggle}
+                    className={`aura-ai-mic-btn ${isListening ? "listening" : ""}`}
+                    title={isListening ? "Stop listening" : "Voice input"}
+                    aria-label="Voice input"
+                  >
+                    {isListening ? <MicOff size={17} className="aura-ai-mic-pulse" /> : <Mic size={17} />}
+                  </button>
                   {loading && !input.trim() ? (
                     <button
                       type="button"
                       onClick={() => {
-                        auraAiClient.abortActiveStream();
-                        turnSeqRef.current++;
-                        setLoading(false);
+                        stopBackgroundAiExecution();
                         setErrorOccurred(false);
                         setStatusText("Stopped");
-                        if (timerRef.current) {
-                          clearInterval(timerRef.current);
-                          timerRef.current = null;
-                        }
                       }}
                       className="aura-ai-send-btn"
                       style={{ background: "#c62828", color: "white", display: "flex", alignItems: "center", justifyContent: "center" }}
@@ -2724,80 +2619,6 @@ export function AuraAIFloating() {
                   <ShieldCheck size={11} /> {mode === "panditji" ? "Authentic Vedic & Astrological Guidance" : "Secure shopping assistance • Authentic Vedic guidance"}
                 </div>
               </div>
-              {mode === "standard" && (
-                <AuraCommandDock
-                  scope="floating"
-                  mode={mode}
-                  onSwitchMode={(nextMode) => {
-                    triggerHaptic("light");
-                    auraAiClient.abortActiveStream();
-                    if (timerRef.current) {
-                      clearInterval(timerRef.current);
-                      timerRef.current = null;
-                    }
-                    setLoading(false);
-                    setErrorOccurred(false);
-                    setMode(nextMode);
-                    setMessages(auraChatStore.getMessages(nextMode));
-                  }}
-                  conversationId={conversationId}
-                  savedSessions={savedPanditSessions}
-                  onNewChat={handleNewChat}
-                  onSelectSession={(sessId) => {
-                    auraAiClient.abortActiveStream();
-                    turnSeqRef.current++;
-                    setLoading(false);
-                    const switched = auraChatStore.switchToSession(sessId, "panditji");
-                    if (switched) {
-                      setConversationId(switched.conversationId);
-                      setMessages(switched.messages);
-                      setSavedPanditSessions(auraChatStore.getSavedSessions("panditji"));
-                    }
-                  }}
-                  onOpenHistory={() => setShowChatHistoryModal(true)}
-                  activeBirthDetails={activeBirthDetails}
-                  showBirthForm={showBirthForm}
-                  onToggleBirthForm={() => setShowBirthForm((prev) => !prev)}
-                  onEditBirthDetails={() => {
-                    if (activeBirthDetails) {
-                      setBirthForm({
-                        name: activeBirthDetails.name || "",
-                        dob: activeBirthDetails.dob || "",
-                        time: activeBirthDetails.birthTime || "",
-                        place: activeBirthDetails.birthPlace || "",
-                        concern: activeBirthDetails.concern || "career"
-                      });
-                    }
-                    setShowBirthForm(true);
-                  }}
-                  onClearBirthDetails={() => {
-                    birthDetailsClearedRef.current = true;
-                    auraChatStore.clearActiveBirthDetails();
-                    setActiveBirthDetails(null);
-                    setShowBirthForm(false);
-                    emitToast("सक्रिय कुंडली हटा दी गई", "info");
-                  }}
-                  onOpenSavedKundalis={() => setShowSavedKundaliModal(true)}
-                  panditPrefs={panditPrefs}
-                  onChangePanditPref={(patch) => {
-                    const next = auraChatStore.savePanditPreferences(patch);
-                    setPanditPrefs(next);
-                  }}
-                  onOpenVedicTool={(tabId) => {
-                    setVedicToolsTab(tabId || "milan");
-                    setShowVedicToolsModal(true);
-                  }}
-                  onSendQuickPrompt={(q) => handleSend(q)}
-                  dynamicSuggestions={dynamicSuggestions}
-                  onOpenNotes={() => {
-                    fetchNotes();
-                    setShowNotepad(true);
-                  }}
-                  notesCount={notesList.length}
-                  isFullWindow={isFullWindow}
-                  onToggleFullWindow={() => setIsFullWindow((prev) => !prev)}
-                />
-              )}
             </div>
         </div>
       )}
@@ -2979,7 +2800,7 @@ export function AuraAIFloating() {
 
       {/* Interactive Vedic Astrology & Rudraksha Tools Modal */}
       <PanditJiVedicTools
-        isOpen={showVedicToolsModal}
+        isOpen={showVedicToolsModal && vedicToolsTab !== "numerology"}
         onClose={() => setShowVedicToolsModal(false)}
         initialTab={vedicToolsTab}
         defaultBirthDetails={activeBirthDetails}

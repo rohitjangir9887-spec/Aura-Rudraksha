@@ -1,4 +1,6 @@
 import express from "express";
+import { rateLimit } from "../middleware/rateLimit.js";
+import { drawAura } from "../controllers/drawingController.js";
 import {
   chatAuraAI,
   adminChatAuraAI,
@@ -50,6 +52,7 @@ const router = express.Router();
 
 // User & Public endpoints
 router.post("/chat", optionalAuth, chatAuraAI);
+router.post("/drawing", rateLimit({ prefix: "drawing", max: 8 }), optionalAuth, drawAura);
 router.post("/kundali", optionalAuth, calculateKundaliEndpoint);
 router.post("/kundali-milan", optionalAuth, calculateKundaliMilanEndpoint);
 router.post("/numerology", optionalAuth, calculateNumerologyEndpoint);

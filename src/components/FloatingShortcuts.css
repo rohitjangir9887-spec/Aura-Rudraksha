@@ -1,0 +1,113 @@
+.aura-floating-design .aura-shortcuts {
+  position: relative;
+  flex: none;
+  z-index: 12;
+  color: var(--aura-window-ink);
+  background: var(--aura-window-paper);
+  border-bottom: 1px solid var(--aura-window-line);
+  padding: 2px 8px 4px;
+}
+.aura-shortcuts-row,
+.aura-shortcuts-prefs,
+.aura-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.aura-shortcuts-row {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+}
+.aura-shortcuts button,
+.aura-shortcuts-prefs label,
+.aura-tools-popup h4 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: inherit;
+  font-weight: 500;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.25;
+}
+.aura-shortcuts button {
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+.aura-shortcuts button svg { flex: none; stroke-width: 1.7; }
+.aura-shortcuts-row button {
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
+  gap: 4px;
+  font-size: 10.5px;
+  transition: background-color .15s;
+}
+.aura-shortcuts .aura-shortcuts-prefs { margin: 4px 0 2px; }
+.aura-shortcuts-prefs label,
+.aura-tools-grid button {
+  border: 1px solid var(--aura-window-line);
+  border-radius: 8px;
+  min-height: 35px;
+  padding: 5px 7px;
+  background: var(--aura-window-card);
+}
+.aura-shortcuts-prefs select {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.aura-tools-popup {
+  position: absolute;
+  inset: 50px 8px auto auto;
+  width: min(350px, calc(100% - 16px));
+  background: var(--aura-window-paper);
+  border: 1px solid var(--aura-window-line);
+  border-radius: 14px;
+  box-shadow: 0 6px 20px #411e1429;
+  padding: 11px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.aura-tools-popup .aura-tools-close {
+  position: absolute;
+  right: 3px;
+  top: 2px;
+  width: 34px;
+  height: 34px;
+  justify-content: center;
+}
+.aura-tools-popup h4 { margin: 0 0 10px; font-size: 12px; font-weight: 650; }
+.aura-tools-popup > div + div,
+.aura-tools-popup details {
+  border-top: 1px solid var(--aura-window-line);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.aura-tools-grid svg:last-child { margin-left: auto; }
+.aura-tools-popup summary { font-size: 12px; cursor: pointer; }
+.aura-tools-popup details button { min-height: 34px; width: 100%; }
+.aura-shortcuts button:is([data-active], [aria-expanded="true"], :active, :focus-visible) {
+  background: #faebcf;
+  border-color: #dfbf92;
+  color: #683505;
+}
+@media (hover:hover) {
+  .aura-shortcuts button:hover { background: #faebcf; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .aura-tools-popup { animation: showAuraTools .15s ease-out; }
+  @keyframes showAuraTools { from { opacity: 0; transform: translateY(-4px); } }
+}
+@media (max-height: 480px) {
+  .aura-shortcuts-row button { flex-direction: row; min-height: 34px; gap: 2px; padding-inline: 0; font-size: 10px; }
+  .aura-tools-popup { top: 38px; }
+}

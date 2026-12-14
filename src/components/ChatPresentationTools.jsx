@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ZoomIn, ZoomOut, Download, ImagePlus, X } from "lucide-react";
+import { StylePicker, LocalPhotoSketch } from "./FloatingComposer";
 import rough from "roughjs";
 
 export const CHAT_PRESENTATION_MODES = ["Auto", "Normal Text", "Handwriting", "Sketch", "Diagram"];
 
-export function ChatPresentationSelector({ value, onChange }) {
+export function ChatPresentationSelector({ value, onChange, compact = false }) {
+  if (compact) return <StylePicker value={value} onChange={onChange} modes={CHAT_PRESENTATION_MODES} />;
   return <div className="chat-presentation-selector" role="group" aria-label="Answer presentation">
     <span className="chat-presentation-label">Answer style</span>
     <div className="chat-presentation-options">{CHAT_PRESENTATION_MODES.map((mode) => <button key={mode} type="button" aria-pressed={value === mode} className={value === mode ? "active" : ""} onClick={() => onChange(mode)}>{mode}</button>)}</div>
@@ -12,7 +14,44 @@ export function ChatPresentationSelector({ value, onChange }) {
 }
 
 /** Browser-side pencil conversion. Source pixels stay local; no image is uploaded. */
-export function SketchPhotoTool({ mode }) {
+async function pencilSketch(image, cancelled) {
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(1, 1400 / Math.max(image.naturalWidth, image.naturalHeight));
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const { data, width, height } = frame;
+    const gray = new Float32Array(width * height);
+    for (let i = 0, p = 0; i < data.length; i += 4, p++) gray[p] = data[i] * .299 + data[i + 1] * .587 + data[i + 2] * .114;
+    // Sobel edges blended into a lightly shaded paper base for a pencil-like result.
+    for (let y = 1; y < height - 1; y++) {
+      if (cancelled()) return;
+      for (let x = 1; x < width - 1; x++) {
+        const p = y * width + x;
+        const gx = -gray[p-width-1] + gray[p-width+1] - 2*gray[p-1] + 2*gray[p+1] - gray[p+width-1] + gray[p+width+1];
+        const gy = -gray[p-width-1] - 2*gray[p-width] - gray[p-width+1] + gray[p+width-1] + 2*gray[p+width] + gray[p+width+1];
+        const edge = Math.min(175, Math.hypot(gx, gy) * .72);
+        const shade = gray[p] < 245 ? (245 - gray[p]) * .15 : 0;
+        const value = Math.max(38, Math.min(255, 250 - edge - shade));
+        const i = p * 4;
+        data[i] = value; data[i+1] = value - Math.min(5, edge * .025); data[i+2] = value - Math.min(12, edge * .07); data[i+3] = 255;
+      }
+      if (y % 32 === 0) await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    ctx.putImageData(frame, 0, 0);
+    return canvas;
+}
+
+export function SketchPhotoTool({ mode, compact, ...props }) {
+  if (compact) return <LocalPhotoSketch {...props} convert={pencilSketch} />;
+  return <PagePhotoTool mode={mode} />;
+}
+
+function PagePhotoTool({ mode }) {
   const [source, setSource] = useState("");
   const [output, setOutput] = useState("");
   const [preview, setPreview] = useState(false);
@@ -28,32 +67,7 @@ export function SketchPhotoTool({ mode }) {
     const job = ++generation.current;
     setBusy(true);
     const image = imageRef.current;
-    const canvas = document.createElement("canvas");
-    const scale = Math.min(1, 1400 / Math.max(image.naturalWidth, image.naturalHeight));
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const { data, width, height } = frame;
-    const gray = new Float32Array(width * height);
-    for (let i = 0, p = 0; i < data.length; i += 4, p++) gray[p] = data[i] * .299 + data[i + 1] * .587 + data[i + 2] * .114;
-    // Sobel edges blended into a lightly shaded paper base for a pencil-like result.
-    for (let y = 1; y < height - 1; y++) {
-      if (generation.current !== job) return;
-      for (let x = 1; x < width - 1; x++) {
-        const p = y * width + x;
-        const gx = -gray[p-width-1] + gray[p-width+1] - 2*gray[p-1] + 2*gray[p+1] - gray[p+width-1] + gray[p+width+1];
-        const gy = -gray[p-width-1] - 2*gray[p-width] - gray[p-width+1] + gray[p+width-1] + 2*gray[p+width] + gray[p+width+1];
-        const edge = Math.min(175, Math.hypot(gx, gy) * .72);
-        const shade = gray[p] < 245 ? (245 - gray[p]) * .15 : 0;
-        const value = Math.max(38, Math.min(255, 250 - edge - shade));
-        const i = p * 4;
-        data[i] = value; data[i+1] = value - Math.min(5, edge * .025); data[i+2] = value - Math.min(12, edge * .07); data[i+3] = 255;
-      }
-      if (y % 32 === 0) await new Promise((resolve) => requestAnimationFrame(resolve));
-    }
-    ctx.putImageData(frame, 0, 0);
+    const canvas = await pencilSketch(image, () => generation.current !== job);
     if (generation.current === job) { setOutput(canvas.toDataURL("image/png")); setBusy(false); }
   };
 
