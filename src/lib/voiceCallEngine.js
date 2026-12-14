@@ -43,7 +43,7 @@ export async function listAudioOutputDevices() {
 }
 
 export class VoiceVadMonitor {
-  constructor({ onLevel, onSpeechStart, onSilence, bargeInThreshold = 0.085, speechThreshold = 0.032, silenceMs = 950 } = {}) {
+  constructor({ onLevel, onSpeechStart, onSilence, bargeInThreshold = 0.085, speechThreshold = 0.032, silenceMs = 700 } = {}) {
     this.onLevel = onLevel;
     this.onSpeechStart = onSpeechStart;
     this.onSilence = onSilence;
@@ -150,7 +150,7 @@ export class VoiceVadMonitor {
 }
 
 export class ContinuousSpeechController {
-  constructor({ lang = "hi-IN", pauseCommitMs = 880, onInterim, onFinal, onError, onStateChange } = {}) {
+  constructor({ lang = "hi-IN", pauseCommitMs = 580, onInterim, onFinal, onError, onStateChange } = {}) {
     this.lang = lang;
     this.pauseCommitMs = pauseCommitMs;
     this.onInterim = onInterim;
@@ -178,7 +178,7 @@ export class ContinuousSpeechController {
       this.buffer = "";
       this._teardownInstance();
     } else if (this.active && !this.destroyed) {
-      this.scheduleRestart(240);
+      this.scheduleRestart(140);
     }
   }
 
@@ -269,7 +269,7 @@ export class ContinuousSpeechController {
         this.onError?.(code);
       }
       if (this.active && !this.paused) {
-        this.scheduleRestart(code === "network" ? 1200 : 380);
+        this.scheduleRestart(code === "network" ? 950 : 280);
       }
     };
 
@@ -279,7 +279,7 @@ export class ContinuousSpeechController {
         this._flushBuffer();
       }
       if (this.active && !this.paused && !this.destroyed) {
-        this.scheduleRestart(260);
+        this.scheduleRestart(160);
       }
     };
 

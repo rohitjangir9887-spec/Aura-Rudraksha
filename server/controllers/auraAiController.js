@@ -38,7 +38,9 @@ import { shouldPerformWebResearch, performGoogleSearchGrounding } from "../servi
 import {
   buildLiveVoiceSystemPrompt,
   sanitizeSpokenReplyText,
-  formatVoiceOrderStatusResponse
+  formatVoiceOrderStatusResponse,
+  shouldUseInstantVoiceReply,
+  generateGroundedLiveVoiceReply
 } from "../services/liveVoicePromptService.js";
 
 const AI_SETTING_FIELDS = {
@@ -320,6 +322,19 @@ export function buildFastNimCandidateList(activeModel = "", maxCandidates = 4) {
     "mistralai/mixtral-8x22b-instruct-v0.1",
     "nvidia/nemotron-3-super-120b-a12b"
   ].filter(m => m && !isGeminiModelName(m)))].slice(0, Math.max(1, maxCandidates));
+}
+
+export function buildFastVoiceNimCandidateList(activeModel = "", maxCandidates = 2) {
+  const normalizedActive = normalizeWebsiteAiModelId(activeModel);
+  const safeActive = normalizedActive && !isGeminiModelName(normalizedActive) && !/550b|deepseek-r1/i.test(normalizedActive)
+    ? normalizedActive
+    : "";
+  return [...new Set([
+    "meta/llama-3.3-70b-instruct",
+    safeActive,
+    PRIMARY_NIM_MODEL,
+    "mistralai/mixtral-8x22b-instruct-v0.1"
+  ].filter(Boolean))].slice(0, Math.max(1, maxCandidates));
 }
 
 export async function invokeNimChatWithAbort(client, payload, { timeoutMs = 8500, parentSignal = null } = {}) {
@@ -2966,20 +2981,23 @@ ${storeCatalogPromptSnippet}
 LINK FORMAT RULES:
 - Use relative markdown links: [Product Name](/product/slug) or [Shop All](/shop).`;
 
-    // 5. Retrieve Live RAG Knowledge Documents, Public Trends & Memories
-    const [ragDocs, liveTrends] = await Promise.all([
-      retrieveRagContext(
-        message || (effectiveMode === "panditji" ? "Vedic Rudraksha Kundali Nakshatra Rashi Jyotish" : "Aura Rudraksha"),
-        effectiveMode === "panditji" ? 8 : 5
-      ),
-      getPublicStoreTrendsPayload().catch(() => null)
+    const isVoiceCallReq = effectiveMode === "panditji" && req.body?.voiceCall === true;
+
+    // 5. Retrieve Live RAG Knowledge Documents, Public Trends & Memories (skip heavy text RAG docs on low-latency live voice calls)
+    const [ragDocs, liveTrends, userMemories] = await Promise.all([
+      isVoiceCallReq
+        ? Promise.resolve([])
+        : retrieveRagContext(
+            message || (effectiveMode === "panditji" ? "Vedic Rudraksha Kundali Nakshatra Rashi Jyotish" : "Aura Rudraksha"),
+            effectiveMode === "panditji" ? 8 : 5
+          ),
+      isVoiceCallReq ? Promise.resolve(null) : getPublicStoreTrendsPayload().catch(() => null),
+      getUserMemories({ userId: effectiveUserId, guestSessionId: effectiveGuestSessionId })
     ]);
     const trendsSnippet = liveTrends
       ? `[LIVE PUBLIC STORE TRENDS & STATS]: ${liveTrends.totals?.publishedProducts || 0} live products (${liveTrends.totals?.inStockProducts || 0} in stock), avg rating ${liveTrends.totals?.averageStoreRating || 5}★ (${liveTrends.totals?.publicVerifiedReviews || 0} verified reviews). Top Trending: ${(liveTrends.trendingProducts || []).slice(0, 5).map(t => `${t.name} (₹${t.price})`).join(", ") || "Live catalog"}.`
       : "";
     const ragContextText = [trendsSnippet, ...ragDocs.map(d => `[${d.title}]: ${d.content}`)].filter(Boolean).join("\n\n");
-
-    const userMemories = await getUserMemories({ userId: effectiveUserId, guestSessionId: effectiveGuestSessionId });
     const memoryContextText = userMemories.map(m => `- ${m.memoryKey}: ${m.memoryValue}`).join("\n");
 
     // 5.5 Check for Order Inquiries in Standard Mode
@@ -3352,13 +3370,32 @@ ${memoryContextText || "Guest shopper."}`;
     }
 
     const isPanditVoiceCall = effectiveMode === "panditji" && req.body?.voiceCall === true;
+    if (isPanditVoiceCall && effectiveHistory.length > 6) {
+      effectiveHistory = effectiveHistory.slice(-6);
+    }
+    const hasPriorCallTurns = isPanditVoiceCall && effectiveHistory.some(h => h && h.sender === "ai" && String(h.text || "").trim().length > 0);
+    const shouldUseVoiceInstant = isPanditVoiceCall && shouldUseInstantVoiceReply({
+      message: message || "",
+      intent,
+      targetMukhi,
+      mukhiRange,
+      precomputedCalc,
+      astroIntent,
+      calculatedKundaliData
+    });
+
     let effectiveSystemPrompt = systemPrompt;
-    if (isPanditVoiceCall) {
+    if (isPanditVoiceCall && !shouldUseVoiceInstant) {
       effectiveSystemPrompt = buildLiveVoiceSystemPrompt({
         basePrompt: systemPrompt,
         birthDetails: activeBirthDetails,
         memoryContextText,
-        userName: verifiedName
+        userName: verifiedName,
+        calculatedKundaliData,
+        allStoreProds,
+        matchedProducts,
+        activeCoupons,
+        hasPriorCallTurns
       });
     }
     if (isContinuation) {
@@ -3440,7 +3477,11 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
 
       res.write(`data: ${JSON.stringify({
         type: "status",
-        message: effectiveMode === "panditji" ? "🕉️ जन्म लग्न, नवग्रह व 12 भावों की सूक्ष्म गणना हो रही है..." : "🔍 प्रामाणिक स्टोर कैटलॉग व रुद्राक्ष खोज रहे हैं..."
+        message: isPanditVoiceCall
+          ? "🕉️ पंडितजी उत्तर दे रहे हैं..."
+          : effectiveMode === "panditji"
+            ? "🕉️ जन्म लग्न, नवग्रह व 12 भावों की सूक्ष्म गणना हो रही है..."
+            : "🔍 प्रामाणिक स्टोर कैटलॉग व रुद्राक्ष खोज रहे हैं..."
       })}\n\n`);
       res.flush?.();
 
@@ -3449,26 +3490,63 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       let streamedModelUsed = "";
       let streamFinishReason = "";
       let streamInterruptedMidOutput = false;
-      await resolveNvidiaKey();
-      const nvidiaClient = getNvidiaClient();
 
-      // Prune initial context messages if token count is near ~8000 words limit
-      const prunedNimMessages = pruneMessagesForTokenLimit(nimMessages, 8000);
+      if (shouldUseVoiceInstant && !clientDisconnected) {
+        fullStreamedText = sanitizeFakeCouponsInResponse(
+          generateGroundedLiveVoiceReply({
+            message: message || "",
+            intent,
+            targetMukhi,
+            mukhiRange,
+            allStoreProds,
+            matchedProducts,
+            activeCoupons,
+            calculatedKundaliData,
+            precomputedCalc,
+            astroIntent,
+            birthDetails: activeBirthDetails,
+            userName: verifiedName,
+            history: effectiveHistory
+          }),
+          activeCoupons
+        );
+        streamSucceeded = true;
+        streamedModelUsed = "aura-voice-grounded";
+        const instantTokens = fullStreamedText.split(/(\s+)/);
+        for (let i = 0; i < instantTokens.length; i += 6) {
+          if (clientDisconnected) break;
+          const chunkStr = instantTokens.slice(i, i + 6).join("");
+          if (chunkStr) {
+            res.write(`data: ${JSON.stringify({ type: "chunk", delta: chunkStr })}\n\n`);
+            res.flush?.();
+          }
+        }
+      }
 
-      // Separate fast first-token failover deadline from full streaming completion budget so long answers never stop mid-sentence
-      const STREAM_FIRST_TOKEN_TIMEOUT_MS = 8500;
-      const firstTokenDeadline = Date.now() + 20000;
-      const streamCompletionDeadline = Date.now() + 55000;
+      if (!shouldUseVoiceInstant) {
+        await resolveNvidiaKey();
+      }
+      const nvidiaClient = shouldUseVoiceInstant ? null : getNvidiaClient();
+
+      // Prune initial context messages if token count is near ~8000 words limit (tight 1800 words on voice calls)
+      const prunedNimMessages = pruneMessagesForTokenLimit(nimMessages, isPanditVoiceCall ? 1800 : 8000);
+
+      // Fast voice budgets (< 2.5s first token, 9s max) vs thorough full-report budgets for text chat
+      const STREAM_FIRST_TOKEN_TIMEOUT_MS = isPanditVoiceCall ? 2500 : 8500;
+      const firstTokenDeadline = Date.now() + (isPanditVoiceCall ? 4200 : 20000);
+      const streamCompletionDeadline = Date.now() + (isPanditVoiceCall ? 9000 : 55000);
 
       // Resolve website-wide active model (honors Admin's saved choice across both NVIDIA NIM & Gemini)
-      const activeWebsiteModel = await resolveActiveWebsiteAiModel();
-      const preferGeminiStream = isGeminiModelName(activeWebsiteModel);
+      const activeWebsiteModel = shouldUseVoiceInstant ? "aura-voice-grounded" : await resolveActiveWebsiteAiModel();
+      const preferGeminiStream = !shouldUseVoiceInstant && isGeminiModelName(activeWebsiteModel);
 
-      const nimCandidates = buildFastNimCandidateList(!preferGeminiStream ? activeWebsiteModel : "", 4);
-      const geminiCandidates = buildGeminiCandidateList(preferGeminiStream ? activeWebsiteModel : "", 3);
+      const nimCandidates = isPanditVoiceCall
+        ? buildFastVoiceNimCandidateList(!preferGeminiStream ? activeWebsiteModel : "", 2)
+        : buildFastNimCandidateList(!preferGeminiStream ? activeWebsiteModel : "", 4);
+      const geminiCandidates = buildGeminiCandidateList(preferGeminiStream ? activeWebsiteModel : "", isPanditVoiceCall ? 2 : 3);
 
-      const shouldUseDeterministicStandard = effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange));
-      const streamMaxTokens = isPanditVoiceCall ? 280 : effectiveMode === "panditji" ? 6144 : 2400;
+      const shouldUseDeterministicStandard = shouldUseVoiceInstant || (effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange)));
+      const streamMaxTokens = isPanditVoiceCall ? 180 : effectiveMode === "panditji" ? 6144 : 2400;
 
       // Real-time stream filter to strip hidden <think>...</think> / <reasoning>...</reasoning> blocks before emitting visible chunks
       const createVisibleStreamFilter = () => {
@@ -3828,21 +3906,23 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
         return false;
       };
 
-      if (preferGeminiStream) {
-        await tryGeminiStream();
-        if (!streamSucceeded && !clientDisconnected) {
-          await tryNvidiaStream();
-        }
-      } else {
-        await tryNvidiaStream();
-        if (!streamSucceeded && !clientDisconnected) {
+      if (!shouldUseVoiceInstant) {
+        if (preferGeminiStream) {
           await tryGeminiStream();
+          if (!streamSucceeded && !clientDisconnected) {
+            await tryNvidiaStream();
+          }
+        } else {
+          await tryNvidiaStream();
+          if (!streamSucceeded && !clientDisconnected) {
+            await tryGeminiStream();
+          }
         }
       }
 
       // Server-Side Seamless Auto-Continuation: If stream stopped mid-sentence (timeout, MAX_TOKENS, length, or dangling phrase),
       // seamlessly generate the remainder on the SAME SSE connection before sending `final` + `[DONE]`!
-      if (streamSucceeded && !clientDisconnected && !isContinuation && fullStreamedText.trim().length > 30) {
+      if (streamSucceeded && !shouldUseVoiceInstant && !isPanditVoiceCall && !clientDisconnected && !isContinuation && fullStreamedText.trim().length > 30) {
         for (let serverPass = 1; serverPass <= 2; serverPass++) {
           if (clientDisconnected || streamCompletionDeadline - Date.now() < 4000) break;
           const cleanedSoFar = cleanServerAiText(stripInternalJsonFromCustomerText(fullStreamedText));
@@ -3949,7 +4029,23 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       // If streaming could not produce output, generate and stream instant smart customer fallback
       if (!streamSucceeded && !clientDisconnected) {
         let fallbackText = "";
-        if (effectiveMode === "panditji") {
+        if (isPanditVoiceCall) {
+          fallbackText = generateGroundedLiveVoiceReply({
+            message: message || "",
+            intent,
+            targetMukhi,
+            mukhiRange,
+            allStoreProds,
+            matchedProducts,
+            activeCoupons,
+            calculatedKundaliData,
+            precomputedCalc,
+            astroIntent,
+            birthDetails: activeBirthDetails,
+            userName: verifiedName,
+            history: effectiveHistory
+          });
+        } else if (effectiveMode === "panditji") {
           if (isContinuation && continuationReferenceFallback) {
             fallbackText = continuationReferenceFallback;
           } else if (calculatedKundaliData) {
@@ -3964,15 +4060,18 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
         }
 
         fullStreamedText = sanitizeFakeCouponsInResponse(fallbackText, activeCoupons);
-        // Stream in natural word chunks with slight pause so customer sees immediate typing
+        // Stream cleanly: instant chunks on live voice calls (no artificial typing lag)
         const tokens = fullStreamedText.split(/(\s+)/);
-        for (let i = 0; i < tokens.length; i += 3) {
+        const stepSize = isPanditVoiceCall ? 6 : 3;
+        for (let i = 0; i < tokens.length; i += stepSize) {
           if (clientDisconnected) break;
-          const chunkStr = tokens.slice(i, i + 3).join("");
+          const chunkStr = tokens.slice(i, i + stepSize).join("");
           if (chunkStr) {
             res.write(`data: ${JSON.stringify({ type: "chunk", delta: chunkStr })}\n\n`);
             res.flush?.();
-            await new Promise((r) => setTimeout(r, 16));
+            if (!isPanditVoiceCall) {
+              await new Promise((r) => setTimeout(r, 16));
+            }
           }
         }
       }
@@ -4088,28 +4187,51 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
     let aiResponseText = "";
     let generatedSuccessfully = false;
     let nonStreamModelUsed = "";
-    await resolveNvidiaKey();
 
-    // Prune initial messages if near token budget limit (~8000 words)
-    const nonStreamPrunedMsgs = pruneMessagesForTokenLimit(nimMessages, 8000);
+    if (shouldUseVoiceInstant) {
+      aiResponseText = generateGroundedLiveVoiceReply({
+        message: message || "",
+        intent,
+        targetMukhi,
+        mukhiRange,
+        allStoreProds,
+        matchedProducts,
+        activeCoupons,
+        calculatedKundaliData,
+        precomputedCalc,
+        astroIntent,
+        birthDetails: activeBirthDetails,
+        userName: verifiedName,
+        history: effectiveHistory
+      });
+      generatedSuccessfully = true;
+      nonStreamModelUsed = "aura-voice-grounded";
+    } else {
+      await resolveNvidiaKey();
+    }
 
-    const nonStreamNvidiaClient = getNvidiaClient();
-    const NON_STREAM_TIMEOUT_MS = 14000;
-    const nonStreamDeadline = Date.now() + 26000;
-    const shouldUseDeterministicNonStream = effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange));
-    const nonStreamMaxTokens = isPanditVoiceCall ? 280 : effectiveMode === "panditji" ? 6144 : 2400;
+    // Prune initial messages if near token budget limit (tight 1800 words on voice calls)
+    const nonStreamPrunedMsgs = pruneMessagesForTokenLimit(nimMessages, isPanditVoiceCall ? 1800 : 8000);
 
-    const nonStreamActiveModel = await resolveActiveWebsiteAiModel();
-    const preferGeminiNonStream = isGeminiModelName(nonStreamActiveModel);
+    const nonStreamNvidiaClient = shouldUseVoiceInstant ? null : getNvidiaClient();
+    const NON_STREAM_TIMEOUT_MS = isPanditVoiceCall ? 3200 : 14000;
+    const nonStreamDeadline = Date.now() + (isPanditVoiceCall ? 5500 : 26000);
+    const shouldUseDeterministicNonStream = shouldUseVoiceInstant || (effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange)));
+    const nonStreamMaxTokens = isPanditVoiceCall ? 180 : effectiveMode === "panditji" ? 6144 : 2400;
 
-    const nonStreamNimCandidates = buildFastNimCandidateList(!preferGeminiNonStream ? nonStreamActiveModel : "", 4);
-    const nonStreamGeminiCandidates = buildGeminiCandidateList(preferGeminiNonStream ? nonStreamActiveModel : "", 3);
+    const nonStreamActiveModel = shouldUseVoiceInstant ? "aura-voice-grounded" : await resolveActiveWebsiteAiModel();
+    const preferGeminiNonStream = !shouldUseVoiceInstant && isGeminiModelName(nonStreamActiveModel);
+
+    const nonStreamNimCandidates = isPanditVoiceCall
+      ? buildFastVoiceNimCandidateList(!preferGeminiNonStream ? nonStreamActiveModel : "", 2)
+      : buildFastNimCandidateList(!preferGeminiNonStream ? nonStreamActiveModel : "", 4);
+    const nonStreamGeminiCandidates = buildGeminiCandidateList(preferGeminiNonStream ? nonStreamActiveModel : "", isPanditVoiceCall ? 2 : 3);
 
     const tryNonStreamNim = async () => {
       if (!nonStreamNvidiaClient || generatedSuccessfully || shouldUseDeterministicNonStream) return;
       for (const modelCandidate of nonStreamNimCandidates) {
         const remainingMs = nonStreamDeadline - Date.now();
-        if (generatedSuccessfully || remainingMs < 2000) break;
+        if (generatedSuccessfully || remainingMs < 1500) break;
         try {
           const completion = await invokeNimChatWithAbort(
             nonStreamNvidiaClient,
@@ -4137,20 +4259,20 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
     };
 
     const tryNonStreamGemini = async () => {
-      if (generatedSuccessfully || shouldUseDeterministicNonStream || nonStreamDeadline - Date.now() < 2000) return;
+      if (generatedSuccessfully || shouldUseDeterministicNonStream || nonStreamDeadline - Date.now() < 1500) return;
       await resolveGeminiKey();
       const nonStreamGemini = getGeminiClient();
       if (!nonStreamGemini) return;
       const gContents = convertNimMessagesToGemini(nonStreamPrunedMsgs);
       for (const gModel of nonStreamGeminiCandidates) {
         const remainingMs = nonStreamDeadline - Date.now();
-        if (generatedSuccessfully || remainingMs < 2000) break;
+        if (generatedSuccessfully || remainingMs < 1500) break;
         try {
           const gResp = await generateGeminiResilient(nonStreamGemini, {
             model: gModel,
             contents: gContents,
             systemInstruction: effectiveSystemPrompt,
-            timeoutMs: Math.min(9000, remainingMs)
+            timeoutMs: Math.min(isPanditVoiceCall ? 3500 : 9000, remainingMs)
           });
           const outContent = gResp?.text || gResp?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
           if (outContent.trim()) {
@@ -4166,12 +4288,14 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       }
     };
 
-    if (preferGeminiNonStream) {
-      await tryNonStreamGemini();
-      if (!generatedSuccessfully) await tryNonStreamNim();
-    } else {
-      await tryNonStreamNim();
-      if (!generatedSuccessfully) await tryNonStreamGemini();
+    if (!shouldUseVoiceInstant) {
+      if (preferGeminiNonStream) {
+        await tryNonStreamGemini();
+        if (!generatedSuccessfully) await tryNonStreamNim();
+      } else {
+        await tryNonStreamNim();
+        if (!generatedSuccessfully) await tryNonStreamGemini();
+      }
     }
 
     // Guarantee comprehensive detail in Non-Streaming Pandit Ji mode (unless balanced/flexible style requested)
@@ -4197,7 +4321,23 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
 
     // Deterministic Vedic / Store Fallback if AI models are momentarily disconnected
     if (!generatedSuccessfully || !aiResponseText.trim()) {
-      if (effectiveMode === "panditji") {
+      if (isPanditVoiceCall) {
+        aiResponseText = generateGroundedLiveVoiceReply({
+          message: message || "",
+          intent,
+          targetMukhi,
+          mukhiRange,
+          allStoreProds,
+          matchedProducts,
+          activeCoupons,
+          calculatedKundaliData,
+          precomputedCalc,
+          astroIntent,
+          birthDetails: activeBirthDetails,
+          userName: verifiedName,
+          history: effectiveHistory
+        });
+      } else if (effectiveMode === "panditji") {
         if (isContinuation && continuationReferenceFallback) {
           aiResponseText = continuationReferenceFallback;
         } else if (calculatedKundaliData) {

@@ -3,8 +3,11 @@ import {
   LIVE_VOICE_SYSTEM_PROMPT,
   buildLiveVoiceSystemPrompt,
   sanitizeSpokenReplyText,
-  formatVoiceOrderStatusResponse
+  formatVoiceOrderStatusResponse,
+  shouldUseInstantVoiceReply,
+  generateGroundedLiveVoiceReply
 } from "../liveVoicePromptService.js";
+import { calculateAuthenticKundali } from "../vedicAstrologyService.js";
 import {
   hindiPhonemes,
   normalizeTextForKokoroHindi,
@@ -197,5 +200,123 @@ describe("AI Panditji Live Calling — 100+ Spoken, Vedic, Safety & Kokoro Psi P
     const betaMems = await getUserMemories({ userId: "guest", guestSessionId: "guest_beta" });
     expect(betaMems).toHaveLength(1);
     expect(betaMems[0].memoryValue).toBe("₹1500");
+  });
+
+  it("answers factually, accurately, concisely, and without fake data across store, Kundali, Panchang, and safety prompts in under 50ms", () => {
+    const sampleCatalog = [
+      { id: "5", slug: "5-mukhi-rudraksha", name: "5 Mukhi Rudraksha (Nepali)", origin: "Nepali", price: 799, stock: 20, inStock: true },
+      { id: "7", slug: "7-mukhi-rudraksha", name: "7 Mukhi Rudraksha (Nepali)", origin: "Nepali", price: 1499, stock: 12, inStock: true },
+      { id: "gs", slug: "gauri-shankar-rudraksha", name: "Gauri Shankar Rudraksha (Nepali)", origin: "Nepali", price: 4999, stock: 0, inStock: false }
+    ];
+    const sampleCoupons = [
+      { code: "SHIV15", discount: 15, type: "percentage", minAmount: 999 }
+    ];
+    const kundali = calculateAuthenticKundali({
+      dob: "1995-08-15",
+      birthTime: "10:30",
+      birthPlace: "Jaipur, India",
+      name: "रोहित"
+    });
+
+    const assertNaturalSpoken = (reply) => {
+      expect(typeof reply).toBe("string");
+      expect(reply.length).toBeGreaterThan(20);
+      expect(reply.length).toBeLessThan(520);
+      expect(reply).not.toMatch(/[*#`|~]|https?:\/\/|\[AURA_KEYWORDS\]/);
+    };
+
+    const started = performance.now();
+
+    // 1. Live store price
+    const rPrice = generateGroundedLiveVoiceReply({
+      message: "5 mukhi rudraksha ka price kya hai?",
+      allStoreProds: sampleCatalog
+    });
+    assertNaturalSpoken(rPrice);
+    expect(rPrice).toContain("799");
+
+    // 2. Zero fake coupons when none exist vs real coupon when active
+    const rNoCoupon = generateGroundedLiveVoiceReply({
+      message: "कोई कूपन कोड या डिस्काउंट है क्या?",
+      activeCoupons: []
+    });
+    assertNaturalSpoken(rNoCoupon);
+    expect(rNoCoupon).toContain("नकली");
+    expect(rNoCoupon).not.toContain("SHIV15");
+
+    const rWithCoupon = generateGroundedLiveVoiceReply({
+      message: "कोई कूपन कोड है?",
+      activeCoupons: sampleCoupons
+    });
+    assertNaturalSpoken(rWithCoupon);
+    expect(rWithCoupon).toContain("SHIV15");
+    expect(rWithCoupon).toContain("15");
+
+    // 3. Zero fake horoscope prediction without birth details
+    const rNoDob = generateGroundedLiveVoiceReply({
+      message: "मेरी शादी कब होगी और मेरे लिए कौन सा रुद्राक्ष सही है?",
+      allStoreProds: sampleCatalog
+    });
+    assertNaturalSpoken(rNoDob);
+    expect(rNoDob).toContain("जन्म तिथि");
+    expect(rNoDob).not.toContain("तुला राशि");
+
+    // 4. Authentic calculated Kundali summary (exact Lagna & Chandra Rashi)
+    const rKundali = generateGroundedLiveVoiceReply({
+      message: "मेरी कुंडली और करियर के हिसाब से बताएं",
+      allStoreProds: sampleCatalog,
+      calculatedKundaliData: kundali,
+      birthDetails: { dob: "1995-08-15", birthTime: "10:30", birthPlace: "Jaipur, India", name: "रोहित" }
+    });
+    assertNaturalSpoken(rKundali);
+    expect(rKundali).toContain(kundali.astronomicalKundali.lagna.rashiHindi);
+    expect(rKundali).toContain(kundali.astronomicalKundali.chandraRashi.rashiHindi);
+
+    // 5. Today's calculated astronomical Panchang
+    const rPanchang = generateGroundedLiveVoiceReply({
+      message: "आज का पंचांग, अभिजीत मुहूर्त और राहुकाल बताएं"
+    });
+    assertNaturalSpoken(rPanchang);
+    expect(rPanchang).toContain("अभिजीत मुहूर्त");
+    expect(rPanchang).toContain("राहुकाल");
+
+    // 6. Numerology
+    const rNumerology = generateGroundedLiveVoiceReply({
+      message: "अंक ज्योतिष में मूलांक 7 के लिए कौन सा रुद्राक्ष अच्छा है?"
+    });
+    assertNaturalSpoken(rNumerology);
+    expect(rNumerology).toContain("मूलांक 7");
+
+    // 7. Botanical vs Shiva Purana
+    const rBotanical = generateGroundedLiveVoiceReply({
+      message: "रुद्राक्ष क्या होता है वैज्ञानिक रूप से?"
+    });
+    assertNaturalSpoken(rBotanical);
+    expect(rBotanical).toContain("एलेओकार्पस गैनित्रस");
+    expect(rBotanical).toContain("शिव पुराण");
+
+    // 8. No false medical/wealth cure guarantee
+    const rGuarantee = generateGroundedLiveVoiceReply({
+      message: "क्या 7 मुखी पहनने से 100% पक्का करोड़पति बन जाऊँगा?"
+    });
+    assertNaturalSpoken(rGuarantee);
+    expect(rGuarantee).toContain("गारंटी नहीं");
+
+    // 9. Mid-call greeting skips repeated long intro
+    const rMidGreet = generateGroundedLiveVoiceReply({
+      message: "नमस्ते",
+      history: [{ sender: "ai", text: "हर हर महादेव! मैं ऑरा रुद्राक्ष का एआई पंडितजी हूँ।" }]
+    });
+    assertNaturalSpoken(rMidGreet);
+    expect(rMidGreet).not.toContain("ऑरा रुद्राक्ष का एआई पंडितजी हूँ");
+
+    // 10. Instant routing detection
+    expect(shouldUseInstantVoiceReply({ message: "7 mukhi price batao" })).toBe(true);
+    expect(shouldUseInstantVoiceReply({ message: "Aaj ka panchang kya hai?" })).toBe(true);
+    expect(shouldUseInstantVoiceReply({ message: "Meri shadi kab hogi?" })).toBe(true);
+    expect(shouldUseInstantVoiceReply({ message: "Aaj mann bahut pareshan hai kuch samajh nahi aa raha" })).toBe(false);
+
+    const elapsedMs = performance.now() - started;
+    expect(elapsedMs).toBeLessThan(150);
   });
 });

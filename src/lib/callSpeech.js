@@ -5,7 +5,7 @@ export function sanitizeTextForSpeech(rawText = "") {
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/https?:\/\/\S+/gi, " ")
-    .replace(/[#*_`|~>]/g, " ")
+    .replace(/[#*_`|~>•]/g, " ")
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE00-\uFE0F]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();

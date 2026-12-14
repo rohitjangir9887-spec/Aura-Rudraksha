@@ -223,7 +223,7 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
         clearTimeout(timer);
         resolve(data);
       });
-      workerRef.current.postMessage({ id, text, speed: 0.96 });
+      workerRef.current.postMessage({ id, text, speed: 0.98 });
     });
   }, []);
 
@@ -395,8 +395,8 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
 
     const utterance = new SpeechSynthesisUtterance(spokenText);
     utterance.lang = /[\u0900-\u097f]/.test(spokenText) ? "hi-IN" : "en-IN";
-    utterance.rate = 0.94;
-    utterance.pitch = 0.95;
+    utterance.rate = 0.98;
+    utterance.pitch = 0.96;
     const voices = window.speechSynthesis.getVoices() || [];
     utterance.voice =
       voices.find(v => v.lang?.toLowerCase().startsWith("hi") && /male|hemant|prabhat|madhur|rishi|kalpana/i.test(v.name || "")) ||
@@ -522,11 +522,11 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
       conversationId,
       mode: "panditji",
       birthDetails,
-      history: historyRef.current.slice(-8),
+      history: historyRef.current.slice(-6),
       panditPreferences: { responseStyle: "balanced", chartStyle: "auto" },
       voiceCall: true,
       signal: typeof AbortSignal?.any === "function"
-        ? AbortSignal.any([controller.signal, AbortSignal.timeout(26_000)])
+        ? AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)])
         : controller.signal,
       onChunk: (_delta, text) => updateStreamingReply(text, false)
     });
@@ -696,7 +696,7 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
 
       const speechCtrl = new ContinuousSpeechController({
         lang: "hi-IN",
-        pauseCommitMs: 880,
+        pauseCommitMs: 580,
         onInterim: text => {
           if (mounted) setInterimText(text);
         },
@@ -734,7 +734,7 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
 
     const connectTimer = setTimeout(() => {
       if (mounted) void initCallAudio();
-    }, 320);
+    }, 80);
 
     return () => {
       mounted = false;
