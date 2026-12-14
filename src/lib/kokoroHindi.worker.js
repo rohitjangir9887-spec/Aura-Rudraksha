@@ -64,7 +64,10 @@ async function initialize() {
 self.onmessage = async ({ data }) => {
   const { id, text, speed = 0.96 } = data;
   try {
-    const { session, vocab, voice, provider } = await (engine ||= initialize());
+    const { session, vocab, voice, provider } = await (engine ||= initialize().catch(error => {
+      engine = undefined;
+      throw error;
+    }));
     if (!text) return self.postMessage({ id, voiceId: KOKORO_PRIMARY_VOICE_ID, provider });
     const pronounced = hindiPhonemes(text);
     if (!pronounced) throw new Error("Hindi voice needs supported Hindi/Hinglish text");

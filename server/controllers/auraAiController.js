@@ -326,12 +326,12 @@ export function buildFastNimCandidateList(activeModel = "", maxCandidates = 4) {
 
 export function buildFastVoiceNimCandidateList(activeModel = "", maxCandidates = 2) {
   const normalizedActive = normalizeWebsiteAiModelId(activeModel);
-  const safeActive = normalizedActive && !isGeminiModelName(normalizedActive) && !/550b|deepseek-r1/i.test(normalizedActive)
+  const safeActive = normalizedActive && !isGeminiModelName(normalizedActive)
     ? normalizedActive
     : "";
   return [...new Set([
-    "meta/llama-3.3-70b-instruct",
     safeActive,
+    "nvidia/nemotron-3-super-120b-a12b",
     PRIMARY_NIM_MODEL,
     "mistralai/mixtral-8x22b-instruct-v0.1"
   ].filter(Boolean))].slice(0, Math.max(1, maxCandidates));
@@ -3533,8 +3533,8 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
 
       // Fast voice budgets (< 2.5s first token, 9s max) vs thorough full-report budgets for text chat
       const STREAM_FIRST_TOKEN_TIMEOUT_MS = isPanditVoiceCall ? 2500 : 8500;
-      const firstTokenDeadline = Date.now() + (isPanditVoiceCall ? 4200 : 20000);
-      const streamCompletionDeadline = Date.now() + (isPanditVoiceCall ? 9000 : 55000);
+      const firstTokenDeadline = Date.now() + (isPanditVoiceCall ? 12000 : 20000);
+      const streamCompletionDeadline = Date.now() + (isPanditVoiceCall ? 25000 : 55000);
 
       // Resolve website-wide active model (honors Admin's saved choice across both NVIDIA NIM & Gemini)
       const activeWebsiteModel = shouldUseVoiceInstant ? "aura-voice-grounded" : await resolveActiveWebsiteAiModel();
@@ -4028,23 +4028,10 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
 
       // If streaming could not produce output, generate and stream instant smart customer fallback
       if (!streamSucceeded && !clientDisconnected) {
+        streamedModelUsed = "fallback";
         let fallbackText = "";
         if (isPanditVoiceCall) {
-          fallbackText = generateGroundedLiveVoiceReply({
-            message: message || "",
-            intent,
-            targetMukhi,
-            mukhiRange,
-            allStoreProds,
-            matchedProducts,
-            activeCoupons,
-            calculatedKundaliData,
-            precomputedCalc,
-            astroIntent,
-            birthDetails: activeBirthDetails,
-            userName: verifiedName,
-            history: effectiveHistory
-          });
+          fallbackText = "अभी AI सेवा से जवाब नहीं मिल पाया। कृपया थोड़ी देर बाद दोबारा पूछें।";
         } else if (effectiveMode === "panditji") {
           if (isContinuation && continuationReferenceFallback) {
             fallbackText = continuationReferenceFallback;

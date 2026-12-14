@@ -540,7 +540,7 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
       panditPreferences: { responseStyle: "balanced", chartStyle: "auto" },
       voiceCall: true,
       signal: typeof AbortSignal?.any === "function"
-        ? AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)])
+        ? AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)])
         : controller.signal,
       onChunk: (_delta, text) => updateStreamingReply(text, false)
     });
