@@ -12,3 +12,8 @@ export function speechSentences(text, finished = false) {
   if (finished && remainder) parts.push(remainder);
   return parts;
 }
+
+// Retry an empty listen once. Permission, device and network errors require user action.
+export function shouldRetryQuietListen({ handsFree, muted, retryUsed, stopped, error }) {
+  return handsFree && !muted && !retryUsed && !stopped && (!error || error === "no-speech");
+}

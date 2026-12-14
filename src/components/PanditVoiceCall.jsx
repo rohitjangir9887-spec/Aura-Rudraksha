@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Keyboard, Mic, MicOff, PhoneOff, Send, Volume2, VolumeX } from "lucide-react";
 import { auraChatStore } from "../lib/auraChatStore";
-import { speechSentences } from "../lib/callSpeech";
+import { shouldRetryQuietListen, speechSentences } from "../lib/callSpeech";
 import { auraAiClient } from "../lib/auraAiClient";
 import "./PanditVoiceCall.css";
 
@@ -22,6 +22,8 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
   const playback = useRef(null);
   const nextTurn = useRef(null);
   const handsFree = useRef(false);
+  const quietRetryUsed = useRef(false);
+  const manualRecognitionStop = useRef(false);
   const micMuted = useRef(false);
   const soundEnabled = useRef(true);
   const owner = useRef(auraChatStore.getCurrentUserUid());
@@ -40,6 +42,7 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
     const started = Date.now();
     const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 250);
     return () => {
+      handsFree.current = false;
       clearInterval(timer);
       clearTimeout(nextTurn.current);
       request.current?.abort();
@@ -248,15 +251,23 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
     if (request.current) { request.current.abort(); request.current = null; }
     clearTimeout(nextTurn.current);
     stopPlayback();
+    let recognitionError = "";
+    manualRecognitionStop.current = false;
     const instance = new SpeechRecognition();
     recognition.current = instance;
     instance.lang = "hi-IN";
     instance.onstart = () => { setNotice(""); setPhase("listening"); };
     instance.onresult = event => {
       const words = event.results[event.resultIndex]?.[0]?.transcript;
-      if (words?.trim()) void submit(words);
+      if (recognition.current === instance && words?.trim()) {
+        quietRetryUsed.current = false;
+        void submit(words);
+      }
     };
     instance.onerror = event => {
+      if (recognition.current !== instance) return;
+      recognitionError = event.error || "unknown";
+      if (recognitionError === "no-speech") return;
       handsFree.current = false;
       if (event.error === "not-allowed" || event.error === "service-not-allowed") {
         setNotice("माइक की अनुमति दें या सवाल लिखें।");
@@ -268,11 +279,22 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
     instance.onend = () => {
       if (recognition.current !== instance) return;
       recognition.current = null;
+      if (shouldRetryQuietListen({ handsFree: handsFree.current, muted: micMuted.current,
+        retryUsed: quietRetryUsed.current, stopped: manualRecognitionStop.current, error: recognitionError })) {
+        quietRetryUsed.current = true;
+        readyForNextTurn();
+        return;
+      }
+      handsFree.current = false;
       setPhase("ready");
+      if (recognitionError === "no-speech" || !recognitionError) {
+        setNotice("आवाज़ नहीं मिली। फिर बोलने के लिए माइक दबाएँ।");
+      }
     };
     try { instance.start(); }
     catch {
       recognition.current = null;
+      handsFree.current = false;
       setPhase("ready");
       setNotice("माइक शुरू नहीं हुआ। फिर कोशिश करें।");
     }
@@ -349,7 +371,12 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
       </div>
       <div className="pandit-call-actions">
         <button type="button" className="pandit-call-talk" disabled={!SpeechRecognition || muted} onClick={() => {
-          if (phase === "listening") { recognition.current?.stop(); return; }
+          if (phase === "listening") {
+            manualRecognitionStop.current = true;
+            recognition.current?.stop();
+            return;
+          }
+          quietRetryUsed.current = false;
           handsFree.current = true;
           listen();
         }}><Mic size={16} />{phase === "listening" ? "बोलना पूरा हुआ" : (phase === "speaking" || phase === "thinking") ? "बीच में बोलें" : "बात शुरू करें"}</button>
