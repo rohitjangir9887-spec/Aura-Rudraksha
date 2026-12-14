@@ -38,6 +38,7 @@ import { triggerHaptic } from "../lib/haptics";
 import { AuraAIChatOrderModal } from "./AuraAIChatOrderModal";
 import { AuraAIMessageContent } from "./AuraAIMessageContent";
 import { VoiceReader } from "./VoiceReader";
+import { PanditVoiceCall } from "./PanditVoiceCall";
 import { AuraAIChatHistoryModal } from "./AuraAIChatHistoryModal";
 import { AuraAISavedKundaliModal } from "./AuraAISavedKundaliModal";
 import { FloatingBirthForm, FloatingNumerology } from "./FloatingVedicForms";
@@ -58,6 +59,7 @@ export function AuraAIFloating() {
   const location = useLocation();
   const [isOpenState, setIsOpenState] = useState(() => auraChatStore.isFloatingOpen());
   const [isFullWindow, setIsFullWindow] = useState(false);
+  const [showVoiceCall, setShowVoiceCall] = useState(false);
   const [isDismissed, setIsDismissed] = useState(() => auraChatStore.isFloatingDismissed());
   const [showUndoToast, setShowUndoToast] = useState(false);
   const [settings, setSettings] = useState({ enabled: true, showFloatingButton: true });
@@ -569,6 +571,7 @@ export function AuraAIFloating() {
       e.preventDefault();
     }
     stopBackgroundAiExecution();
+    setShowVoiceCall(false);
     // Explicitly blur textarea and active element so mobile virtual keyboard instantly dismisses
     if (textareaRef.current) {
       try { textareaRef.current.blur(); } catch (_) {}
@@ -1621,6 +1624,7 @@ export function AuraAIFloating() {
 
   return (
     <div className="aura-floating-design">
+      {showVoiceCall && <PanditVoiceCall onClose={() => setShowVoiceCall(false)} birthDetails={activeBirthDetails} conversationId={conversationId} />}
       {/* 1. Floating Action Pill - Immediate mount/unmount without exit trap */}
       {!isOpen && !isDismissed && location.pathname === "/" && (
         <div
@@ -1913,6 +1917,7 @@ export function AuraAIFloating() {
                 </button>
               </div>
 
+              {mode === "panditji" && <button type="button" className="aura-call-prompt" onClick={() => { stopBackgroundAiExecution(); setShowVoiceCall(true); }}>☎ पंडितजी से आवाज़ में बात करें</button>}
               <FloatingShortcuts
                 key={mode}
                 mode={mode}
