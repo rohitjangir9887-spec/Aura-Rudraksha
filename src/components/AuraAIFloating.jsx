@@ -718,6 +718,7 @@ export function AuraAIFloating() {
         if (isMounted) setLoading(false);
       }
       if (isMounted && syncResult?.accountSwitched) {
+        setShowVoiceCall(false);
         if (Array.isArray(syncResult.messages) && syncResult.messages.length > 0) {
           setMessages(syncResult.messages);
         }

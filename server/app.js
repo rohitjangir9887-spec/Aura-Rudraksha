@@ -162,7 +162,7 @@ export function createApp(options = {}) {
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     // Allow Meta Event Setup Tool (eventsmanager.facebook.com) to communicate with the opened tab via window.opener
     res.setHeader("Cross-Origin-Opener-Policy", "unsafe-none");
-    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
     const isDev = process.env.NODE_ENV !== "production";
     const isHttps = Boolean(req.secure || req.headers["x-forwarded-proto"] === "https");
 

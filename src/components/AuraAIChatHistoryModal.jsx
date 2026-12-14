@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { History, X, Trash2, MessageSquare, Clock, Plus, ArrowRight } from "lucide-react";
 import { auraChatStore, formatMessageTime, getDateDividerLabel } from "../lib/auraChatStore";
+import { auraAiClient } from "../lib/auraAiClient";
 import { emitToast } from "../context/ToastContext";
 
 export function AuraAIChatHistoryModal({ isOpen, onClose, onSelectSession, currentMode = "panditji" }) {
@@ -40,9 +41,27 @@ export function AuraAIChatHistoryModal({ isOpen, onClose, onSelectSession, curre
   };
 
   useEffect(() => {
-    if (isOpen) {
-      loadSessions();
-    }
+    if (!isOpen) return;
+    loadSessions();
+    if (currentMode !== "standard") return;
+    const owner = auraChatStore.getCurrentUserUid();
+    if (owner === "guest") return;
+    const controller = new AbortController();
+    const hiddenKey = `aura_voice_hidden_${owner}`;
+    void auraAiClient.getVoiceHistory(controller.signal).then(cloud => {
+      if (controller.signal.aborted || owner !== auraChatStore.getCurrentUserUid()) return;
+      const hidden = new Set(JSON.parse(localStorage.getItem(hiddenKey) || "[]"));
+      setSessions(local => {
+        const ids = new Set(local.map(session => session.id));
+        const additions = cloud.filter(session => !ids.has(session.id) && !hidden.has(session.id)).map(session => ({
+          ...session, cloudVoice: true,
+          title: session.messages.find(message => message.sender === "user")?.text.slice(0, 55) || "AI पंडितजी कॉल",
+          messageCount: session.messages.length
+        }));
+        return [...local, ...additions].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+      });
+    }).catch(() => {});
+    return () => controller.abort();
   }, [isOpen, currentMode]);
 
   const handleSelect = (session) => {
@@ -58,7 +77,12 @@ export function AuraAIChatHistoryModal({ isOpen, onClose, onSelectSession, curre
       const uid = auraChatStore.getCurrentUserUid();
       const storageKey = `aura_ai_saved_sessions_${currentMode}_${uid}`;
       const updated = sessions.filter(s => s.id !== sessionId);
-      localStorage.setItem(storageKey, JSON.stringify(updated));
+      localStorage.setItem(storageKey, JSON.stringify(updated.filter(s => !s.cloudVoice)));
+      if (currentMode === "standard") {
+        const hiddenKey = `aura_voice_hidden_${uid}`;
+        const hidden = JSON.parse(localStorage.getItem(hiddenKey) || "[]");
+        localStorage.setItem(hiddenKey, JSON.stringify([...new Set([...hidden, sessionId])].slice(-100)));
+      }
       setSessions(updated);
       emitToast("परामर्श सत्र हटा दिया गया (Chat Deleted)", "info");
     } catch (_) {}

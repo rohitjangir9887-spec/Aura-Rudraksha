@@ -38,6 +38,7 @@ const auraAIMessageSchema = new mongoose.Schema({
   timestamp: { type: String, default: () => new Date().toISOString() },
   products: { type: Array, default: [] },
   coupons: { type: Array, default: [] },
+  channel: { type: String, enum: ["text", "voice"], default: "text" },
   cartAction: { type: Object, default: null },
   orderInfo: { type: Object, default: null },
   requiresHuman: { type: Boolean, default: false },

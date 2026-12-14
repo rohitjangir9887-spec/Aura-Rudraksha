@@ -53,3 +53,10 @@
   @keyframes pandit-call-appear { from { opacity:0; transform:translateY(8px); } }
   @keyframes pandit-call-pulse { 50% { box-shadow:0 0 0 16px #ffe1ab23, 0 0 28px #d8a25450; } }
 }
+
+.pandit-call .pandit-call-voice {
+  min-height: 30px;
+  padding: 3px 10px;
+  font-size: 11px;
+  margin: 4px 0 0;
+}
