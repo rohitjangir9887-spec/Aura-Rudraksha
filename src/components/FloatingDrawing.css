@@ -63,3 +63,9 @@
   touch-action: pan-x pan-y pinch-zoom;
 }
 .aura-drawing-pan img { display: block; flex: none; margin: auto; height: auto; max-width: none; max-height: none; }
+
+.aura-local-art-caption {
+  margin: 4px 2px 0;
+  color: #685045;
+  font-size: 11px;
+}

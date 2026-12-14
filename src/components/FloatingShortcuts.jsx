@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  Bookmark, Calendar, ChevronRight, CirclePlus, Clock, Compass, Gift, Hash, HeartHandshake,
+  Bookmark, Calendar, ChevronRight, Plus, Clock, Compass, Gift, Hash, HeartHandshake,
   History, MessageCircle, Package, Search, ShieldCheck, ShoppingCart, Sparkles, SquarePen,
-  SquareDashed, Wrench, X
+  Orbit, PanelsTopLeft, X
 } from "lucide-react";
 import "./FloatingShortcuts.css";
 
@@ -49,17 +49,17 @@ export function FloatingShortcuts({
     };
   }, [open]);
 
-  const kundli = ["Kundli", SquareDashed, onKundli];
+  const kundli = ["Kundli", Orbit, onKundli];
   const saved = ["Saved", Bookmark, onSaved];
   const notes = ["Notes", SquarePen, onNotes];
   const search = ["Search", Search, () => onAsk("Find a product")];
   const orders = ["Orders", Package, () => onAsk("Mera recent order status track karo")];
   const shortcuts = [
-    ["New", CirclePlus, onNew], ...(pandit ? [kundli, saved] : [search, orders]),
-    ["Tools", Wrench, () => setOpen(!open)], notes
+    ["New", Plus, onNew], ...(pandit ? [kundli, saved] : [search, orders]),
+    ["Tools", PanelsTopLeft, () => setOpen(!open)], notes
   ];
   const groups = [
-    ["Vedic & Spiritual Tools", Wrench, [
+    ["Vedic & Spiritual Tools", PanelsTopLeft, [
       kundli, ["Guna Milan", HeartHandshake, () => onVedic("milan")],
       ["Numerology", Hash, () => onVedic("numerology")],
       ["Panchang", Calendar, () => onVedic("panchang")],
@@ -86,7 +86,7 @@ export function FloatingShortcuts({
           data-active={tools && toolsActive || undefined}
           aria-expanded={tools ? open : label === "Kundli" ? birthOpen : undefined}
           onClick={tools ? action : () => run(action)}>
-          <Icon size={15} aria-hidden="true"/>{label}
+          <span className="aura-shortcut-glyph"><Icon size={15} aria-hidden="true"/></span><span>{label}</span>
         </button>;
       })}
     </div>

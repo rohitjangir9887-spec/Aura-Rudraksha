@@ -115,3 +115,30 @@
 
 .aura-shortcuts-row svg { width: 13px; height: 13px; }
 .aura-shortcuts-prefs label { min-height: 29px; padding-block: 2px; }
+
+.aura-shortcuts-row .aura-shortcut-glyph {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: #f5eadc;
+  color: #754119;
+}
+
+.aura-shortcuts-row button[aria-expanded="true"] .aura-shortcut-glyph,
+.aura-shortcuts-row button[data-active] .aura-shortcut-glyph {
+  color: #fff9ef;
+  background: #8b470d;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .aura-shortcuts-row .aura-shortcut-glyph { transition: transform .16s ease, background-color .16s ease, color .16s ease; }
+  .aura-shortcuts-row button[aria-expanded="true"] .aura-shortcut-glyph { transform: rotate(-8deg); }
+  #aura-ai-floating-panel .aura-pandit-top-area { animation: auraCompactAppear .18s ease-out both; }
+}
+
+@media (max-width: 350px) {
+  .aura-shortcuts-row .aura-shortcut-glyph { width: 16px; }
+}

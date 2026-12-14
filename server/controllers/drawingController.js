@@ -32,7 +32,7 @@ async function drawingClient() {
   let apiKey = process.env.AURA_DRAWING_API_KEY?.trim();
   if (hosted && !apiKey) {
     const key = await resolveNvidiaKey();
-    if (!key.startsWith("nvapi-")) return null;
+    if (!key?.startsWith("nvapi-")) return null;
     apiKey = key;
   }
   return new OpenAI({ baseURL, apiKey: apiKey || "local", maxRetries: 0, timeout: 21000 });
@@ -49,6 +49,7 @@ export async function drawAura(req, res) {
   res.once("close", cancel);
   res.setHeader("Cache-Control", "no-store");
   let status = 503;
+  let error = "DRAWING_PROVIDER_UNAVAILABLE";
   try {
     const client = await drawingClient();
     if (client && !abort.signal.aborted) {
@@ -56,7 +57,7 @@ export async function drawAura(req, res) {
         ? "Compose a detailed graphite study with organic contours, texture, highlights and shading. No labels."
         : "Draw a labelled diagram. For flowcharts connect well-spaced boxes with arrows. Keep labels clear.";
       const result = await client.chat.completions.create({
-        model: DRAWING_MODEL,
+        model: process.env.AURA_DRAWING_MODEL?.trim() || DRAWING_MODEL,
         messages: [{ role: "system", content: instructions + "\n" + style }, { role: "user", content: prompt.trim() }],
         chat_template_kwargs: { enable_thinking: false },
         max_tokens: 2800,
@@ -64,14 +65,23 @@ export async function drawAura(req, res) {
       }, { signal: abort.signal });
       const value = result.choices?.[0]?.message?.content;
       status = 502;
+      error = "DRAWING_INVALID_OUTPUT";
       if (typeof value === "string" && value.length <= 32000) {
         const drawing = validateDrawing(JSON.parse(value.trim().replace(/^```(?:json)?\s*|\s*```$/gi, "")));
         if (drawing && !abort.signal.aborted) return res.json({ drawing, source: "nim" });
       }
     }
   } catch (err) {
-    if (err.status === 429) status = 429;
-    if (err.name === "APIConnectionTimeoutError") status = 504;
+    if (err.status === 429) {
+      status = 429;
+      error = "DRAWING_RATE_LIMITED";
+    } else if (err.name === "APIConnectionTimeoutError") {
+      status = 504;
+      error = "DRAWING_TIMEOUT";
+    } else if (error !== "DRAWING_INVALID_OUTPUT") {
+      status = 502;
+      error = "DRAWING_PROVIDER_ERROR";
+    }
   } finally {
     res.off("close", cancel);
   }
@@ -80,5 +90,5 @@ export async function drawAura(req, res) {
   if (drawing) return res.json({ drawing, source: "local" });
   const message = status === 429 ? "Drawing limit reached. Please try again later."
     : "Could not draw this request. Try a simpler description or use a reference photo.";
-  return res.status(status).json({ error: "DRAWING_UNAVAILABLE", message });
+  return res.status(status).json({ error, message });
 }

@@ -21,11 +21,14 @@ export async function requestDrawing(prompt, mode, signal) {
   });
   if (response.status === 429) throw new Error("कृपया थोड़ी देर बाद फिर से चित्र बनाएँ।");
   if (response.status === 400) throw new Error("चित्र का वर्णन 1 से 2000 अक्षरों में लिखें।");
-  if (!response.ok) throw new Error("यह चित्र नहीं बन पाया। सरल शब्दों में फिर कोशिश करें या Pencil Sketch में फ़ोटो चुनें।");
   const payload = await response.json().catch(() => null);
+  if (payload?.error === "DRAWING_PROVIDER_UNAVAILABLE") {
+    throw new Error("इस विषय का स्केच अभी उपलब्ध नहीं है। रुद्राक्ष, सूरजमुखी या बिल्ली का स्केच माँगें, या पेपरक्लिप से फ़ोटो चुनें।");
+  }
+  if (!response.ok) throw new Error("यह चित्र नहीं बन पाया। दोबारा कोशिश करें या पेपरक्लिप से फ़ोटो चुनें।");
   const drawing = validateDrawing(payload?.drawing);
   if (!drawing) throw new Error("चित्र के निर्देश अधूरे हैं। कृपया फिर कोशिश करें।");
-  return { ...drawing, mode };
+  return { ...drawing, mode, source: payload.source === "nim" ? "nim" : "local" };
 }
 
 // Generate geometry from the validated subset only. Labels always remain plain text.
@@ -137,6 +140,7 @@ export function FloatingDrawing({ drawing, onReady }) {
   return <figure className="aura-drawing">
     {url && <>
       <img ref={image} src={url} alt={drawing.title} onLoad={onReady} onError={() => setError(true)} />
+      {drawing.source === "local" && <figcaption className="aura-local-art-caption">स्थानीय रेखाचित्र</figcaption>}
       <div className="aura-drawing-actions">
         <button type="button" onClick={() => { setZoom(1); preview.current.showModal(); }}>
           <Maximize2 size={14} /> Zoom

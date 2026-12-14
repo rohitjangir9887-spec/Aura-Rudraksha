@@ -170,6 +170,7 @@ export function AuraAIFloating() {
       setShowSavedKundaliModal(false);
       setShowNotepad(false);
       setShowBirthForm(false);
+      setShowKundliProfile(false);
       setOrderModalProduct(null);
       unlockScreenAndTouch();
     };
@@ -271,6 +272,7 @@ export function AuraAIFloating() {
   
   // Interactive Birth Details Kundli Form state for AI Panditji mode
   const [showBirthForm, setShowBirthForm] = useState(false);
+  const [showKundliProfile, setShowKundliProfile] = useState(false);
   const [isKundliCardCollapsed, setIsKundliCardCollapsed] = useState(() => {
     const verified = auraChatStore.getVerifiedBirthDetails();
     return Boolean((verified && verified.dob) || auraChatStore.hasUserMessages("panditji"));
@@ -528,6 +530,7 @@ export function AuraAIFloating() {
       setShowSavedKundaliModal(false);
       setShowNotepad(false);
       setShowBirthForm(false);
+      setShowKundliProfile(false);
       setOrderModalProduct(null);
       unlockScreenAndTouch();
     }
@@ -550,6 +553,7 @@ export function AuraAIFloating() {
       setShowSavedKundaliModal(false);
       setShowNotepad(false);
       setShowBirthForm(false);
+      setShowKundliProfile(false);
       setOrderModalProduct(null);
       unlockScreenAndTouch();
     }
@@ -580,6 +584,7 @@ export function AuraAIFloating() {
     setShowNotepad(false);
     setShowVedicToolsModal(false);
     setShowBirthForm(false);
+    setShowKundliProfile(false);
     setOrderModalProduct(null);
     unlockScreenAndTouch();
   }, [unlockScreenAndTouch, stopBackgroundAiExecution]);
@@ -785,6 +790,7 @@ export function AuraAIFloating() {
       setActiveBirthDetails(null);
       setBirthForm({ name: "", dob: "", time: "", place: "", concern: "career" });
       setShowBirthForm(false);
+      setShowKundliProfile(false);
       setIsKundliCardCollapsed(false);
     };
 
@@ -865,12 +871,13 @@ export function AuraAIFloating() {
       else if (showChatHistoryModal) setShowChatHistoryModal(false);
       else if (showSavedKundaliModal) setShowSavedKundaliModal(false);
       else if (showBirthForm) setShowBirthForm(false);
+      else if (showKundliProfile) setShowKundliProfile(false);
       else if (isFullWindow) setIsFullWindow(false);
       else handleCloseChat();
     };
     window.addEventListener("keydown", dismiss);
     return () => window.removeEventListener("keydown", dismiss);
-  }, [isOpen, orderModalProduct, handleCloseChat, showNotepad, showVedicToolsModal, showChatHistoryModal, showSavedKundaliModal, showBirthForm, isFullWindow]);
+  }, [isOpen, orderModalProduct, handleCloseChat, showNotepad, showVedicToolsModal, showChatHistoryModal, showSavedKundaliModal, showBirthForm, showKundliProfile, isFullWindow]);
 
   const path = (location.pathname || "").toLowerCase();
   const isAdminPage = path.startsWith("/admin");
@@ -921,8 +928,9 @@ export function AuraAIFloating() {
     }
 
     // Dismiss top birth form popup as soon as consultation chat starts
-    if (customBirthDetails || showBirthForm) {
+    if (customBirthDetails || showBirthForm || showKundliProfile) {
       setShowBirthForm(false);
+      setShowKundliProfile(false);
     }
     if (targetMode === "panditji" && (customBirthDetails || effectiveBirthDetails)) {
       setIsKundliCardCollapsed(true);
@@ -1039,6 +1047,7 @@ export function AuraAIFloating() {
             !(shouldClearOnServer && !customBirthDetails)
           ) {
             setShowBirthForm(false);
+            setShowKundliProfile(false);
             setIsKundliCardCollapsed(true);
           }
           setStatusText(targetMode === "panditji" ? "✍️ वैदिक परामर्श लिखा जा रहा है..." : "✍️ उत्तर लिखा जा रहा है...");
@@ -1111,6 +1120,7 @@ export function AuraAIFloating() {
                 setActiveBirthDetails(savedVerified);
               }
               setShowBirthForm(false);
+              setShowKundliProfile(false);
               setIsKundliCardCollapsed(true);
             }
           }
@@ -1472,6 +1482,7 @@ export function AuraAIFloating() {
     const savedDetails = auraChatStore.saveVerifiedBirthDetails(verifiedDetails, { userInitiated: true }) || verifiedDetails;
     setActiveBirthDetails(savedDetails);
     setShowBirthForm(false);
+    setShowKundliProfile(false);
     setIsKundliCardCollapsed(true);
     if (mode !== "panditji") {
       skipNextModeResetRef.current = true;
@@ -1845,6 +1856,7 @@ export function AuraAIFloating() {
                   onClick={() => {
                     triggerHaptic("light");
                     stopBackgroundAiExecution();
+                    setShowKundliProfile(false);
                     setShowVedicToolsModal(false);
                     if (timerRef.current) {
                       clearInterval(timerRef.current);
@@ -1869,6 +1881,7 @@ export function AuraAIFloating() {
                   onClick={() => {
                     triggerHaptic("light");
                     stopBackgroundAiExecution();
+                    setShowKundliProfile(false);
                     setShowVedicToolsModal(false);
                     if (timerRef.current) {
                       clearInterval(timerRef.current);
@@ -1896,9 +1909,10 @@ export function AuraAIFloating() {
                 onNew={() => {
                   setShowVedicToolsModal(false);
                   setShowBirthForm(false);
+                  setShowKundliProfile(false);
                   handleNewChat();
                 }}
-                birthOpen={showBirthForm}
+                birthOpen={showBirthForm || showKundliProfile}
                 toolsActive={showVedicToolsModal}
                 onKundli={() => {
                   setShowVedicToolsModal(false);
@@ -1907,7 +1921,15 @@ export function AuraAIFloating() {
                     setErrorOccurred(false);
                     setMode("panditji");
                   }
-                  setShowBirthForm(prev => !prev);
+                  if (showBirthForm || showKundliProfile) {
+                    setShowBirthForm(false);
+                    setShowKundliProfile(false);
+                  } else if (activeBirthDetails) {
+                    setIsKundliCardCollapsed(false);
+                    setShowKundliProfile(true);
+                  } else {
+                    setShowBirthForm(true);
+                  }
                 }}
                 onSaved={() => setShowSavedKundaliModal(true)}
                 onNotes={() => {
@@ -1917,6 +1939,7 @@ export function AuraAIFloating() {
                 onHistory={() => setShowChatHistoryModal(true)}
                 onVedic={tab => {
                   setShowBirthForm(false);
+                  setShowKundliProfile(false);
                   setVedicToolsTab(tab);
                   setShowVedicToolsModal(true);
                 }}
@@ -1939,7 +1962,7 @@ export function AuraAIFloating() {
                   }
                 }}
               />
-              {mode === "panditji" && activeBirthDetails && (
+              {mode === "panditji" && showKundliProfile && activeBirthDetails && (
                 <div className="aura-pandit-top-area">
                   <AuraActiveKundaliCard
                     activeBirthDetails={activeBirthDetails}
@@ -1955,6 +1978,7 @@ export function AuraAIFloating() {
                           concern: activeBirthDetails.concern || "career"
                         });
                       }
+                      setShowKundliProfile(false);
                       setShowBirthForm(true);
                     }}
                     onDelete={() => {
@@ -1963,6 +1987,7 @@ export function AuraAIFloating() {
                       setActiveBirthDetails(null);
                       setBirthForm({ name: "", dob: "", time: "", place: "", concern: "career" });
                       setShowBirthForm(false);
+                      setShowKundliProfile(false);
                       setIsKundliCardCollapsed(false);
                       emitToast("सक्रिय कुंडली हटा दी गई", "info");
                     }}
@@ -2786,6 +2811,7 @@ export function AuraAIFloating() {
             concern
           });
           setShowBirthForm(false);
+          setShowKundliProfile(false);
           setIsKundliCardCollapsed(true);
           skipNextModeResetRef.current = true;
           setMode("panditji");
