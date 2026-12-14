@@ -330,6 +330,8 @@ function isPersonalAstrologyPredictionQuery(lower = "", astroIntent = null) {
  * Decides whether the live voice turn can be answered immediately (< 25ms) with 100% factual truth
  * using verified DB prices, coupons, arithmetic, astronomical Panchang/Kundali/Numerology, or Shastra facts.
  */
+const rudrakshaDefinitionQuestion = /^(?:रुद्राक्ष क्या (?:है|होता है)|rudraksha kya (?:hai|hota hai)|what is (?:a )?rudraksha)(?:[?।.!\s]|$)/i;
+
 export function shouldUseInstantVoiceReply({
   message = "",
   intent = "",
@@ -343,6 +345,7 @@ export function shouldUseInstantVoiceReply({
   if (!lower && calculatedKundaliData) return true;
   if (!lower) return true;
 
+  if (rudrakshaDefinitionQuestion.test(lower)) return true;
   if (precomputedCalc?.handled) return true;
   if (mukhiRange) return true;
   if (intent === "COUPON" || intent === "OFFER" || /(coupon|discount|offer|code|promo|voucher|chhoot|chhut|कूपन|छूट|ऑफर)/i.test(lower)) return true;
@@ -459,7 +462,7 @@ export function generateGroundedLiveVoiceReply({
   }
 
   // 6. Botanical vs Hindu Tradition / Medical / Wealth Guarantee Questions
-  if (/(botanical|scientific|elaeocarpus|tree|seed|vigyan|वैज्ञानिक|पेड़|बीज|क्या होता है)/i.test(lower)) {
+  if (rudrakshaDefinitionQuestion.test(lower) || /(botanical|scientific|elaeocarpus|tree|seed|vigyan|वैज्ञानिक|पेड़|बीज|क्या होता है)/i.test(lower)) {
     return sanitizeSpokenReplyText(
       en
         ? "Botanically, Rudraksha is the natural seed of the Elaeocarpus ganitrus tree. In Hindu tradition and the Shiva Purana, it is revered as sacred beads born from Lord Shiva's tears."
