@@ -31,7 +31,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 6px 0 14px;
-  min-height: 48px;
+  height: 40px;
+  min-height: 40px;
   flex: none;
   background: linear-gradient(110deg, #472414, #32180f);
   color: #fffaf2;
@@ -40,33 +41,34 @@
 .aura-brand {
   display: flex;
   align-items: center;
-  gap: 9px;
-  font: 650 17px/1.2 system-ui, sans-serif;
+  gap: 7px;
+  font: 650 15px/1.2 system-ui, sans-serif;
   white-space: nowrap;
 }
-.aura-brand span { font: 26px/1.1 serif; color: #f4cc7b; }
+.aura-brand span { font: 22px/1.1 serif; color: #f4cc7b; }
 #aura-ai-floating-panel .aura-ai-header-actions { gap: 0; }
 #aura-ai-floating-panel .aura-ai-header .aura-ai-btn-icon {
   width: clamp(36px,10vw,44px) !important;
-  height: 44px !important;
+  height: 38px !important;
   color: inherit;
   background: transparent;
   border: none;
   box-shadow: none;
 }
 #aura-ai-floating-panel .aura-ai-header .aura-ai-btn-icon:hover { background: #ffffff18; }
-#aura-ai-floating-panel .aura-ai-header svg { width: 17px; height: 17px; stroke-width: 1.7; }
+#aura-ai-floating-panel .aura-ai-header svg { width: 15px; height: 15px; stroke-width: 1.7; }
 
 .aura-floating-design .aura-ai-mode-bar {
   flex: 0 0 auto;
-  padding: 7px 9px;
+  padding: 4px 8px;
   border-color: var(--aura-window-line);
   background: var(--aura-window-paper);
 }
 
 .aura-floating-design .aura-ai-mode-btn {
-  min-height: 36px;
-  font-size: 12px;
+  min-height: 32px;
+  padding: 3px 8px;
+  font-size: 11px;
   background: var(--aura-window-card);
   border-color: var(--aura-window-line);
   color: var(--aura-window-ink);
@@ -215,7 +217,7 @@
   background: linear-gradient(110deg, #a76417, #884106);
   border-color: #95500d;
 }
-#aura-ai-floating-panel .aura-ai-mode-bar { padding-bottom: 5px; border: none; }
+#aura-ai-floating-panel .aura-ai-mode-bar { border: none; }
 #aura-ai-floating-panel .aura-ai-msg-ai { max-width: 100%; }
 #aura-ai-floating-panel .aura-ai-msg-avatar {
   background: #f8e9ce;
@@ -271,3 +273,49 @@
 
 /* Keep the launch target still while the decorative halo animates. */
 .aura-floating-design #aura-ai-floating-trigger { animation: none; }
+
+#aura-ai-floating-panel .aura-pandit-top-area {
+  padding: 3px 8px;
+  background: var(--aura-window-paper);
+  z-index: 1;
+}
+#aura-ai-floating-panel .aura-active-kundali-header {
+  padding: 1px 5px 1px 7px;
+  gap: 4px;
+  flex-wrap: nowrap;
+  background: #f7eddf;
+}
+#aura-ai-floating-panel :is(.aura-active-kundali-label, .aura-active-kundali-mini-meta) {
+  color: var(--aura-window-cocoa);
+}
+#aura-ai-floating-panel .aura-active-kundali-om { background: #eed5a7; }
+#aura-ai-floating-panel .aura-active-kundali-actions { gap: 1px; flex: none; }
+#aura-ai-floating-panel .aura-active-kundali-btn {
+  justify-content: center;
+  min-width: 34px;
+  min-height: 32px;
+  padding: 3px;
+  border-color: transparent;
+  color: var(--aura-window-cocoa);
+  background: transparent;
+}
+#aura-ai-floating-panel .aura-active-kundali-btn:hover { background: #ead6b9; }
+#aura-ai-floating-panel .aura-active-kundali-btn svg { width: 13px; height: 13px; }
+#aura-ai-floating-panel .aura-active-kundali-btn span { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .aura-floating-design .aura-instant-window-in > .aura-ai-panel {
+    animation: auraCompactAppear .23s cubic-bezier(.22, 1, .36, 1) both;
+  }
+  #aura-ai-floating-panel :is(.aura-ai-mode-btn, .aura-shortcuts-row button, .aura-active-kundali-btn) {
+    transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .14s ease;
+  }
+  #aura-ai-floating-panel :is(.aura-ai-mode-btn, .aura-shortcuts-row button, .aura-active-kundali-btn):active {
+    transform: scale(.96);
+  }
+  #aura-ai-floating-panel .aura-active-kundali-grid { animation: auraCompactAppear .18s ease-out both; }
+  @keyframes auraCompactAppear {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
