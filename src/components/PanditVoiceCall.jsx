@@ -817,23 +817,27 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
   };
 
   const activeWaveformHeight = (barIndex) => {
-    if (callState === VOICE_CALL_STATES.MUTED || callState === VOICE_CALL_STATES.ENDED) return 6;
+    const centerWeight = Math.max(0.35, 1 - Math.abs(barIndex - 5) * 0.14);
+    if (callState === VOICE_CALL_STATES.MUTED || callState === VOICE_CALL_STATES.ENDED) return 5;
     if (callState === VOICE_CALL_STATES.SPEAKING) {
-      return 12 + ((barIndex * 7 + (seconds % 3) * 5) % 20);
+      const wave = 14 + ((barIndex * 5 + (seconds % 4) * 4) % 14);
+      return Math.round(Math.max(7, wave * centerWeight));
     }
     if (callState === VOICE_CALL_STATES.LISTENING) {
-      const base = Math.max(7, Math.round(micLevel * 28));
-      return Math.min(30, base + (barIndex % 3) * 4);
+      const base = Math.max(8, Math.round(micLevel * 28));
+      return Math.min(28, Math.round((base + ((barIndex + 1) % 3) * 4) * centerWeight));
     }
-    return 8 + (barIndex % 2) * 3;
+    return Math.round((8 + (barIndex % 2) * 4) * centerWeight);
   };
 
   const isBluetoothActive = audioOutputs.some(d => d.deviceId === selectedSinkId && d.isBluetooth);
   const voiceBadgeText = voiceEngine === "kokoro_psi"
-    ? `Kokoro Psi · hm_psi (${kokoroProvider.toUpperCase()})`
+    ? `Kokoro Psi · ${kokoroProvider.toUpperCase()}`
     : voiceEngine === "loading"
       ? "Kokoro Psi लोड हो रहा है..."
       : "Browser Hindi Voice Fallback";
+
+  const statusLabel = STATE_STATUS_LABELS[callState] || STATE_STATUS_LABELS[VOICE_CALL_STATES.LISTENING];
 
   if (isMinimized) {
     return (
@@ -844,19 +848,29 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
           onClick={() => setIsMinimized(false)}
           aria-label="कॉल स्क्रीन बड़ी करें"
         >
-          <span className="pandit-call-live-dot" aria-hidden="true" />
-          <Phone size={14} aria-hidden="true" />
-          <span className="pandit-call-min-title">AI पंडितजी · {formatTimer(seconds)}</span>
-          <Maximize2 size={13} aria-hidden="true" />
+          <span className="pandit-call-island-avatar" aria-hidden="true">
+            <PanditjiPortraitSVG size={24} />
+          </span>
+          <span className="pandit-call-min-meta">
+            <span className="pandit-call-min-title">AI पंडितजी</span>
+            <span className="pandit-call-min-timer">{formatTimer(seconds)}</span>
+          </span>
+          <span className="pandit-call-island-wave" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+          <Maximize2 size={13} aria-hidden="true" className="pandit-call-min-arrow" />
         </button>
         <button
           type="button"
-          className="pandit-call-min-mute"
+          className={`pandit-call-min-mute ${muted ? "is-muted" : ""}`}
           onClick={toggleMute}
           aria-pressed={muted}
           aria-label={muted ? "माइक चालू करें" : "माइक बंद करें"}
         >
-          {muted ? <MicOff size={14} /> : <Mic size={14} />}
+          {muted ? <MicOff size={15} /> : <Mic size={15} />}
         </button>
         <button
           type="button"
@@ -864,7 +878,7 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
           onClick={handleEndCall}
           aria-label="कॉल समाप्त करें"
         >
-          <PhoneOff size={14} />
+          <PhoneOff size={15} />
         </button>
       </div>
     );
@@ -874,43 +888,34 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
     <dialog
       className={`pandit-call ${isExpanded ? "pandit-call-expanded" : ""}`}
       ref={dialogRef}
+      tabIndex={-1}
       aria-labelledby="pandit-call-title"
       onCancel={e => {
         e.preventDefault();
         handleEndCall();
       }}
     >
+      <div className="pandit-call-backdrop-aura" aria-hidden="true" />
       <audio ref={outputAudioRef} hidden />
 
-      {/* Top Call Bar: Status Pill + Live Timer + Minimize/Expand */}
+      {/* Top iOS-style Window Bar: Quiet Metadata Timer + Compact Frosted Window Controls */}
       <div className="pandit-call-top">
-        <div className="pandit-call-conn">
-          <span
-            className={`pandit-call-live-dot ${callState === VOICE_CALL_STATES.RECONNECTING ? "is-warn" : ""}`}
-            aria-hidden="true"
-          />
-          <span>
-            {callState === VOICE_CALL_STATES.CONNECTING
-              ? "कनेक्ट हो रहा है"
-              : callState === VOICE_CALL_STATES.RECONNECTING
-                ? "रीकनेक्टिंग"
-                : "लाइव कॉल"}
-          </span>
+        <div className="pandit-call-top-spacer" aria-hidden="true" />
+        <div className="pandit-call-top-timer">
+          {callState === VOICE_CALL_STATES.RECONNECTING && <WifiOff size={12} aria-hidden="true" />}
+          <time dateTime={`PT${seconds}S`} aria-label="कॉल अवधि">
+            {formatTimer(seconds)}
+          </time>
         </div>
-
-        <time dateTime={`PT${seconds}S`} aria-label="कॉल अवधि">
-          {formatTimer(seconds)}
-        </time>
-
         <div className="pandit-call-win-btns">
           <button
             type="button"
-            className="pandit-call-icon-sm"
+            className="pandit-call-icon-sm pandit-call-expand-btn"
             onClick={() => setIsExpanded(prev => !prev)}
             title={isExpanded ? "सामान्य आकार" : "बड़ा करें"}
             aria-label={isExpanded ? "कॉल स्क्रीन छोटी करें" : "कॉल स्क्रीन बड़ी करें"}
           >
-            <Maximize2 size={13} />
+            <Maximize2 size={14} />
           </button>
           <button
             type="button"
@@ -919,33 +924,35 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
             title="कॉल मिनिमाइज़ करें"
             aria-label="कॉल मिनिमाइज़ करें"
           >
-            <Minimize2 size={13} />
+            <Minimize2 size={14} />
           </button>
         </div>
       </div>
 
-      {/* Panditji Identity & Animated Ring */}
+      {/* Authentic iPhone Contact Poster Header: Large Portrait + Name + Quiet Unboxed Status */}
       <div className="pandit-call-identity">
         <div className="pandit-call-avatar-ring" data-phase={callState.toLowerCase()}>
           <div className="pandit-call-avatar" aria-hidden="true">
-            <PanditjiPortraitSVG className="pandit-call-portrait" size={76} />
+            <PanditjiPortraitSVG className="pandit-call-portrait" size={88} />
           </div>
         </div>
         <h2 id="pandit-call-title">AI पंडितजी</h2>
-        <span className="pandit-call-subtitle">वैदिक ज्योतिष, कुंडली व रुद्राक्ष परामर्श</span>
-        <div className="pandit-call-engine-badge" data-engine={voiceEngine}>
-          <span>{voiceBadgeText}</span>
+        <div className="pandit-call-meta-line">
+          <span>वैदिक ज्योतिष व रुद्राक्ष</span>
+          <span aria-hidden="true">·</span>
+          <span className="pandit-call-engine-badge" data-engine={voiceEngine}>
+            {voiceBadgeText}
+          </span>
         </div>
       </div>
 
-      {/* Live Status & Audio Waveform */}
+      {/* Live Voice Activity Status & iOS-style Symmetric Spectrum Bars */}
       <div className="pandit-call-status-block">
         <p className="pandit-call-status" role="status" aria-live="polite">
-          {callState === VOICE_CALL_STATES.RECONNECTING && <WifiOff size={13} className="inline mr-1" />}
-          {STATE_STATUS_LABELS[callState] || STATE_STATUS_LABELS[VOICE_CALL_STATES.LISTENING]}
+          {statusLabel}
         </p>
         <div className={`pandit-call-waveform is-${callState.toLowerCase()}`} aria-hidden="true">
-          {[0, 1, 2, 3, 4, 5, 6].map(idx => (
+          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(idx => (
             <span
               key={idx}
               className="pandit-call-wave-bar"
@@ -955,29 +962,15 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
         </div>
       </div>
 
-      {/* Optional Notice (e.g. network or mic fallback) */}
+      {/* Optional Notice */}
       {notice && (
         <div className="pandit-call-notice" role="alert">
           {notice}
         </div>
       )}
 
-      {/* Live Transcript */}
+      {/* Subtle Frosted Glass Live Transcript */}
       <div className="pandit-call-transcript-wrap">
-        {messages.length > 0 && (
-          <div className="pandit-call-transcript-head">
-            <span>लाइव संवाद ट्रांसक्रिप्ट</span>
-            <button
-              type="button"
-              className="pandit-call-copy-btn"
-              onClick={handleCopyTranscript}
-              aria-label="ट्रांसक्रिप्ट कॉपी करें"
-            >
-              <Copy size={11} />
-              <span>{copiedTranscript ? "कॉपी हुआ" : "कॉपी"}</span>
-            </button>
-          </div>
-        )}
         <div className="pandit-call-conversation" ref={transcriptRef}>
           {messages.length === 0 && !interimText && (
             <p className="pandit-call-empty-hint">
@@ -990,20 +983,20 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
               {msg.text ? (
                 <p className="pandit-call-msg-text">{msg.text}</p>
               ) : (
-                <span>सुन रहे हैं व उत्तर तैयार हो रहा है...</span>
+                <span className="pandit-call-thinking-dots">सुन रहे हैं व उत्तर तैयार हो रहा है...</span>
               )}
             </div>
           ))}
           {interimText && (
             <div className="pandit-call-bubble is-interim" data-sender="user">
               <strong>आप (बोल रहे हैं...)</strong>
-              <span>{interimText}</span>
+              <p className="pandit-call-msg-text">{interimText}</p>
             </div>
           )}
         </div>
       </div>
 
-      {/* Audio Output Selection Drawer when Supported */}
+      {/* Audio Output Selection Sheet */}
       {showOutputMenu && (
         <div className="pandit-call-output-menu" role="region" aria-label="ऑडियो आउटपुट विकल्प">
           {sinkSelectionSupported && audioOutputs.length > 0 ? (
@@ -1014,7 +1007,7 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
                 className={`pandit-call-output-opt ${dev.deviceId === selectedSinkId ? "is-selected" : ""}`}
                 onClick={() => void handleSelectAudioOutput(dev.deviceId)}
               >
-                {dev.isBluetooth ? <Bluetooth size={13} /> : <Headphones size={13} />}
+                {dev.isBluetooth ? <Bluetooth size={14} /> : <Headphones size={14} />}
                 <span>{dev.label}</span>
               </button>
             ))
@@ -1026,66 +1019,7 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
         </div>
       )}
 
-      {/* Primary Smartphone Call Controls */}
-      <div className="pandit-call-controls">
-        <button
-          type="button"
-          onClick={toggleMute}
-          aria-pressed={muted}
-          aria-label={muted ? "माइक अनम्यूट करें" : "माइक म्यूट करें"}
-        >
-          {muted ? <MicOff size={19} aria-hidden="true" /> : <Mic size={19} aria-hidden="true" />}
-          <span>{muted ? "अनम्यूट" : "म्यूट"}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={toggleSpeaker}
-          aria-pressed={!sound}
-          aria-label={sound ? "आवाज़ बंद करें" : "आवाज़ चालू करें"}
-        >
-          {sound ? <Volume2 size={19} aria-hidden="true" /> : <VolumeX size={19} aria-hidden="true" />}
-          <span>{sound ? "आवाज़" : "मूक"}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowOutputMenu(prev => !prev)}
-          aria-expanded={showOutputMenu}
-          aria-label="ऑडियो आउटपुट डिवाइस चुनें"
-        >
-          {isBluetoothActive ? <Bluetooth size={18} aria-hidden="true" /> : <Speaker size={18} aria-hidden="true" />}
-          <span>{isBluetoothActive ? "ब्लूटूथ" : "आउटपुट"}</span>
-        </button>
-
-        <button
-          type="button"
-          className="pandit-call-end"
-          onClick={handleEndCall}
-          aria-label="कॉल काटें"
-        >
-          <PhoneOff size={20} aria-hidden="true" />
-          <span>काटें</span>
-        </button>
-      </div>
-
-      {/* Compact Secondary Utility Bar */}
-      <div className="pandit-call-actions">
-        <button
-          type="button"
-          onClick={() => setShowKeyboard(prev => !prev)}
-          aria-pressed={showKeyboard}
-        >
-          <Keyboard size={14} aria-hidden="true" />
-          <span>{showKeyboard ? "कीबोर्ड छुपाएं" : sttSupported ? "टाइप करें" : "लिखकर पूछें"}</span>
-        </button>
-        <button type="button" onClick={handleSwitchToTextChat}>
-          <MessageSquare size={14} aria-hidden="true" />
-          <span>टेक्स्ट चैट पर जाएं</span>
-        </button>
-      </div>
-
-      {/* Optional Text Input for Noisy Environments or Unsupported Browsers */}
+      {/* Optional Keyboard Input */}
       {showKeyboard && (
         <form
           className="pandit-call-form"
@@ -1107,6 +1041,97 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
           </button>
         </form>
       )}
+
+      {/* Signature iPhone 3x2 Frosted Glass Action Grid */}
+      <div className="pandit-call-ios-grid" role="group" aria-label="कॉल नियंत्रण">
+        <button
+          type="button"
+          className="ios-call-tile"
+          onClick={toggleMute}
+          aria-pressed={muted}
+          aria-label={muted ? "माइक अनम्यूट करें" : "माइक म्यूट करें"}
+        >
+          <span className="ios-call-circle">
+            {muted ? <MicOff size={24} strokeWidth={1.9} aria-hidden="true" /> : <Mic size={24} strokeWidth={1.9} aria-hidden="true" />}
+          </span>
+          <span className="ios-call-label">{muted ? "अनम्यूट" : "म्यूट"}</span>
+        </button>
+
+        <button
+          type="button"
+          className="ios-call-tile"
+          onClick={() => setShowOutputMenu(prev => !prev)}
+          aria-pressed={showOutputMenu}
+          aria-expanded={showOutputMenu}
+          aria-label="ऑडियो आउटपुट डिवाइस चुनें"
+        >
+          <span className="ios-call-circle">
+            {isBluetoothActive ? <Bluetooth size={23} strokeWidth={1.9} aria-hidden="true" /> : <Headphones size={23} strokeWidth={1.9} aria-hidden="true" />}
+          </span>
+          <span className="ios-call-label">{isBluetoothActive ? "ब्लूटूथ" : "ऑडियो"}</span>
+        </button>
+
+        <button
+          type="button"
+          className="ios-call-tile"
+          onClick={toggleSpeaker}
+          aria-pressed={!sound}
+          aria-label={sound ? "आवाज़ बंद करें" : "आवाज़ चालू करें"}
+        >
+          <span className="ios-call-circle">
+            {sound ? <Volume2 size={24} strokeWidth={1.9} aria-hidden="true" /> : <VolumeX size={24} strokeWidth={1.9} aria-hidden="true" />}
+          </span>
+          <span className="ios-call-label">{sound ? "स्पीकर" : "मूक"}</span>
+        </button>
+
+        <button
+          type="button"
+          className="ios-call-tile"
+          onClick={() => setShowKeyboard(prev => !prev)}
+          aria-pressed={showKeyboard}
+        >
+          <span className="ios-call-circle">
+            <Keyboard size={23} strokeWidth={1.85} aria-hidden="true" />
+          </span>
+          <span className="ios-call-label">{showKeyboard ? "कीबोर्ड छुपाएं" : sttSupported ? "टाइप करें" : "लिखकर पूछें"}</span>
+        </button>
+
+        <button
+          type="button"
+          className="ios-call-tile"
+          onClick={handleCopyTranscript}
+          disabled={messages.length === 0}
+          aria-label="ट्रांसक्रिप्ट कॉपी करें"
+        >
+          <span className="ios-call-circle">
+            <Copy size={21} strokeWidth={1.85} aria-hidden="true" />
+          </span>
+          <span className="ios-call-label">{copiedTranscript ? "कॉपी हुआ" : "कॉपी"}</span>
+        </button>
+
+        <button
+          type="button"
+          className="ios-call-tile"
+          onClick={handleSwitchToTextChat}
+        >
+          <span className="ios-call-circle">
+            <MessageSquare size={22} strokeWidth={1.85} aria-hidden="true" />
+          </span>
+          <span className="ios-call-label">टेक्स्ट चैट पर जाएं</span>
+        </button>
+      </div>
+
+      {/* Iconic Centered iPhone Red Hang-Up Button */}
+      <div className="pandit-call-hangup-row">
+        <button
+          type="button"
+          className="pandit-call-end"
+          onClick={handleEndCall}
+          aria-label="कॉल काटें"
+        >
+          <Phone size={28} strokeWidth={2.2} className="pandit-call-end-handset" aria-hidden="true" />
+        </button>
+      </div>
     </dialog>
   );
 }
