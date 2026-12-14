@@ -72,6 +72,7 @@ describe("AI Panditji Live Call Upgrade — UI, Kokoro Psi & History", () => {
       "Interrupted",
       "Reconnecting",
       "Ended",
+      "MicUnavailable",
       "Error"
     ]);
   });
@@ -90,7 +91,7 @@ describe("AI Panditji Live Call Upgrade — UI, Kokoro Psi & History", () => {
     });
 
     expect(container.textContent).toContain("AI पंडितजी");
-    expect(container.textContent).toContain("कनेक्ट हो रहा है...");
+    expect(container.textContent).toContain("माइक शुरू हो रहा है…");
     expect(container.querySelector("time").textContent).toBe("00:00");
     // Ensure we never have a manual "बात शुरू करें" start blocker button
     expect(container.textContent).not.toContain("बात शुरू करें");

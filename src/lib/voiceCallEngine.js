@@ -150,9 +150,8 @@ export class VoiceVadMonitor {
 }
 
 export class ContinuousSpeechController {
-  constructor({ lang = "hi-IN", pauseCommitMs = 580, onInterim, onFinal, onError, onStateChange } = {}) {
+  constructor({ lang = "hi-IN", onInterim, onFinal, onError, onStateChange } = {}) {
     this.lang = lang;
-    this.pauseCommitMs = pauseCommitMs;
     this.onInterim = onInterim;
     this.onFinal = onFinal;
     this.onError = onError;
@@ -160,9 +159,7 @@ export class ContinuousSpeechController {
     this.recognition = null;
     this.active = false;
     this.paused = false;
-    this.buffer = "";
-    this.commitTimer = null;
-    this.restartTimer = null;
+    this.transcript = "";
     this.destroyed = false;
   }
 
@@ -173,40 +170,43 @@ export class ContinuousSpeechController {
   setPaused(flag) {
     this.paused = Boolean(flag);
     if (this.paused) {
-      clearTimeout(this.commitTimer);
-      clearTimeout(this.restartTimer);
-      this.buffer = "";
-      this._teardownInstance();
-    } else if (this.active && !this.destroyed) {
-      this.scheduleRestart(140);
+      this._reset();
+    } else if (this.active && !this.recognition) {
+      this._watchForInput();
+      this._scheduleRestart(140);
     }
   }
 
   start() {
     if (!this.isSupported() || this.destroyed) return false;
+    this._reset();
     this.active = true;
     this.paused = false;
+    this._watchForInput();
     this._spawn();
     return true;
   }
 
-  scheduleRestart(delayMs = 280) {
-    clearTimeout(this.restartTimer);
-    if (!this.active || this.paused || this.destroyed) return;
-    this.restartTimer = setTimeout(() => {
-      if (this.active && !this.paused && !this.destroyed && !this.recognition) {
-        this._spawn();
-      }
-    }, delayMs);
+  _watchForInput() {
+    clearTimeout(this.inputTimer);
+    this.inputTimer = setTimeout(() => this.onError?.("no-transcript"), 10_000);
   }
 
-  _flushBuffer() {
-    clearTimeout(this.commitTimer);
-    const finalized = this.buffer.trim();
-    this.buffer = "";
-    if (finalized) {
-      this.onInterim?.("");
-      this.onFinal?.(finalized);
+  _scheduleRestart(delayMs = 280) {
+    clearTimeout(this.restartTimer);
+    if (!this.active || this.paused || this.destroyed) return;
+    this.restartTimer = setTimeout(() => this._spawn(), delayMs);
+  }
+
+  finishTurn() {
+    const text = this.transcript;
+    if (!text || !this.active || this.paused || this.destroyed) return;
+    this._reset();
+    this.onInterim?.("");
+    this.onFinal?.(text);
+    if (!this.paused && this.active) {
+      this._watchForInput();
+      this._scheduleRestart(160);
     }
   }
 
@@ -214,89 +214,99 @@ export class ContinuousSpeechController {
     const inst = this.recognition;
     if (!inst) return;
     this.recognition = null;
-    inst.onstart = inst.onresult = inst.onerror = inst.onend = null;
+    inst.onstart = inst.onresult = inst.onspeechend = inst.onerror = inst.onend = null;
     try { inst.abort(); } catch {}
+  }
+
+  _reset() {
+    clearTimeout(this.commitTimer);
+    clearTimeout(this.restartTimer);
+    clearTimeout(this.startTimer);
+    clearTimeout(this.inputTimer);
+    this.transcript = "";
+    this._teardownInstance();
+  }
+
+  _fail(code) {
+    this.active = false;
+    this._reset();
+    this.onInterim?.("");
+    this.onError?.(code);
   }
 
   _spawn() {
     const SR = typeof window !== "undefined" ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
     if (!SR || this.recognition || !this.active || this.paused || this.destroyed) return;
-    const inst = new SR();
-    inst.lang = this.lang;
-    inst.continuous = true;
-    inst.interimResults = true;
-    inst.maxAlternatives = 1;
-    this.recognition = inst;
-
-    inst.onstart = () => {
-      this.onStateChange?.("listening");
-    };
-
-    inst.onresult = (event) => {
-      if (this.paused || this.destroyed) return;
-      let interimText = "";
-      let newFinalChunk = "";
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const res = event.results[i];
-        const transcript = String(res?.[0]?.transcript || "").trim();
-        if (!transcript) continue;
-        if (res.isFinal) {
-          newFinalChunk += (newFinalChunk ? " " : "") + transcript;
-        } else {
-          interimText += (interimText ? " " : "") + transcript;
-        }
-      }
-      if (newFinalChunk) {
-        this.buffer = [this.buffer, newFinalChunk].filter(Boolean).join(" ").trim();
-        clearTimeout(this.commitTimer);
-        this.commitTimer = setTimeout(() => this._flushBuffer(), this.pauseCommitMs);
-      }
-      const combinedInterim = [this.buffer, interimText].filter(Boolean).join(" ").trim();
-      if (combinedInterim) {
-        this.onInterim?.(combinedInterim);
-      }
-    };
-
-    inst.onerror = (ev) => {
-      const code = ev?.error || "speech_error";
-      this._teardownInstance();
-      if (code === "not-allowed" || code === "service-not-allowed") {
-        this.active = false;
-        this.onError?.(code);
-        return;
-      }
-      if (code !== "aborted" && code !== "no-speech") {
-        this.onError?.(code);
-      }
-      if (this.active && !this.paused) {
-        this.scheduleRestart(code === "network" ? 950 : 280);
-      }
-    };
-
-    inst.onend = () => {
-      this.recognition = null;
-      if (this.buffer.trim()) {
-        this._flushBuffer();
-      }
-      if (this.active && !this.paused && !this.destroyed) {
-        this.scheduleRestart(160);
-      }
-    };
-
+    let inst;
     try {
+      inst = new SR();
+      inst.lang = this.lang;
+      // Finish recognition after one utterance, then rearm for hands-free calling.
+      inst.continuous = false;
+      inst.interimResults = true;
+      inst.maxAlternatives = 1;
+      this.recognition = inst;
+
+      inst.onstart = () => {
+        clearTimeout(this.startTimer);
+        this.onStateChange?.("listening");
+      };
+
+      inst.onresult = event => {
+        const results = Array.from(event.results).filter(result => result[0]?.transcript?.trim());
+        const text = results.map(result => result[0].transcript.trim()).join(" ");
+        if (!text) return;
+        clearTimeout(this.inputTimer);
+        const changed = this.transcript !== text;
+        this.transcript = text;
+        if (results.every(result => result.isFinal)) {
+          this.finishTurn();
+        } else if (changed) {
+          this.onInterim?.(text);
+          clearTimeout(this.commitTimer);
+          this.commitTimer = setTimeout(() => this.finishTurn(), 2_200);
+        }
+      };
+
+      inst.onspeechend = () => {
+        if (!this.transcript) return;
+        clearTimeout(this.commitTimer);
+        this.commitTimer = setTimeout(() => this.finishTurn(), 900);
+      };
+
+      inst.onerror = event => {
+        const code = event?.error || "speech_error";
+        if (code !== "aborted" && code !== "no-speech") {
+          this._fail(code);
+        } else if (this.transcript) {
+          this.finishTurn();
+        } else {
+          clearTimeout(this.startTimer);
+          this._teardownInstance();
+          this._scheduleRestart();
+        }
+      };
+
+      inst.onend = () => {
+        clearTimeout(this.startTimer);
+        if (this.transcript) {
+          this.finishTurn();
+        } else {
+          this._teardownInstance();
+          this._scheduleRestart();
+        }
+      };
+
+      this.startTimer = setTimeout(() => this._fail("start-timeout"), 6_000);
       inst.start();
     } catch {
-      this.recognition = null;
-      this.scheduleRestart(450);
+      this._fail("start-failed");
     }
   }
 
   stop() {
     this.destroyed = true;
     this.active = false;
-    clearTimeout(this.commitTimer);
-    clearTimeout(this.restartTimer);
-    this.buffer = "";
-    this._teardownInstance();
+    this._reset();
   }
 }

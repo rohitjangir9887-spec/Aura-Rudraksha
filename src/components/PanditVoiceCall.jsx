@@ -40,12 +40,13 @@ export const VOICE_CALL_STATES = {
   INTERRUPTED: "Interrupted",
   RECONNECTING: "Reconnecting",
   ENDED: "Ended",
+  MIC_UNAVAILABLE: "MicUnavailable",
   ERROR: "Error"
 };
 
 const STATE_STATUS_LABELS = {
   [VOICE_CALL_STATES.IDLE]: "कॉल तैयार है",
-  [VOICE_CALL_STATES.CONNECTING]: "कनेक्ट हो रहा है...",
+  [VOICE_CALL_STATES.CONNECTING]: "माइक शुरू हो रहा है…",
   [VOICE_CALL_STATES.LISTENING]: "पंडितजी सुन रहे हैं — बोलिए",
   [VOICE_CALL_STATES.THINKING]: "पंडितजी विचार कर रहे हैं...",
   [VOICE_CALL_STATES.SPEAKING]: "पंडितजी बोल रहे हैं",
@@ -53,6 +54,7 @@ const STATE_STATUS_LABELS = {
   [VOICE_CALL_STATES.INTERRUPTED]: "आपकी बात सुनी जा रही है...",
   [VOICE_CALL_STATES.RECONNECTING]: "नेटवर्क पुनः जुड़ रहा है...",
   [VOICE_CALL_STATES.ENDED]: "कॉल समाप्त हुई",
+  [VOICE_CALL_STATES.MIC_UNAVAILABLE]: "वॉइस पहचान उपलब्ध नहीं है",
   [VOICE_CALL_STATES.ERROR]: "कनेक्शन में समस्या — पुनः प्रयास करें"
 };
 
@@ -67,6 +69,7 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
   const [voiceEngine, setVoiceEngine] = useState("loading");
   const [kokoroProvider, setKokoroProvider] = useState("wasm");
   const [notice, setNotice] = useState("");
+  const [micNotice, setMicNotice] = useState("");
   const [messages, setMessages] = useState([]);
   const [interimText, setInterimText] = useState("");
   const [muted, setMuted] = useState(false);
@@ -231,8 +234,10 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
     clearTimeout(speakerCooldown.current);
     const resume = () => {
       if (micMutedRef.current || requestRef.current || playbackRef.current || callStateRef.current === VOICE_CALL_STATES.ENDED) return;
-      speechCtrlRef.current?.setPaused(false);
-      setStateSafe(VOICE_CALL_STATES.LISTENING);
+      const speechCtrl = speechCtrlRef.current;
+      if (speechCtrl?.recognition) return;
+      setStateSafe(speechCtrl?.active ? VOICE_CALL_STATES.CONNECTING : VOICE_CALL_STATES.MIC_UNAVAILABLE);
+      speechCtrl?.setPaused(false);
     };
     if (spokenParts.current.length) speakerCooldown.current = setTimeout(resume, 900);
     else resume();
@@ -504,6 +509,7 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
     };
 
     setNotice("");
+    setMicNotice("");
     setTyped("");
     setInterimText("");
     setStateSafe(VOICE_CALL_STATES.THINKING);
@@ -670,7 +676,7 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
     };
     void loadKokoroPsi();
 
-    // 2. Start continuous hands-free recognition
+    // 2. Start hands-free recognition
     let mounted = true;
     const initCallAudio = async () => {
       // Speech recognition owns the mic. A second open hardware capture can
@@ -679,11 +685,11 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
 
       const speechCtrl = new ContinuousSpeechController({
         lang: "hi-IN",
-        pauseCommitMs: 580,
         onInterim: text => {
           if (mounted) {
             setInterimText(text);
             setMicLevel(text ? 0.55 : 0);
+            if (text) setMicNotice("");
           }
         },
         onFinal: text => {
@@ -698,12 +704,18 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
         },
         onError: code => {
           if (!mounted) return;
+          setShowKeyboard(true);
+          if (code === "no-transcript") {
+            setMicNotice("अभी कोई शब्द पहचाना नहीं गया। माइक फिर शुरू करें या सवाल लिखें।");
+            return;
+          }
+          setStateSafe(VOICE_CALL_STATES.MIC_UNAVAILABLE);
           if (code === "not-allowed" || code === "service-not-allowed") {
-            setNotice("माइक्रोफ़ोन ब्लॉक है। कृपया ब्राउज़र सेटिंग से अनुमति दें या नीचे टाइप करें।");
-            setShowKeyboard(true);
-            setStateSafe(VOICE_CALL_STATES.ERROR);
+            setMicNotice("माइक्रोफ़ोन की अनुमति दें, फिर माइक शुरू करें। आप सवाल लिख भी सकते हैं।");
           } else if (code === "network") {
-            setStateSafe(VOICE_CALL_STATES.RECONNECTING);
+            setMicNotice("ब्राउज़र की वॉइस पहचान सेवा से संपर्क नहीं हुआ। माइक फिर शुरू करें या सवाल लिखें।");
+          } else {
+            setMicNotice("माइक या वॉइस पहचान शुरू नहीं हुई। फिर कोशिश करें या सवाल लिखें।");
           }
         },
         onStateChange: next => {
@@ -715,12 +727,11 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
       speechCtrlRef.current = speechCtrl;
 
       if (speechCtrl.isSupported()) {
-        speechCtrl.start();
-        setStateSafe(VOICE_CALL_STATES.LISTENING);
+        if (!micMutedRef.current && !requestRef.current && !playbackRef.current) speechCtrl.start();
       } else {
-        setNotice("इस ब्राउज़र में लाइव वॉइस पहचान उपलब्ध नहीं है। कृपया नीचे अपना प्रश्न लिखें, पंडितजी आवाज़ में उत्तर देंगे।");
+        setMicNotice("इस ब्राउज़र में वॉइस पहचान उपलब्ध नहीं है। सवाल लिखें, पंडितजी आवाज़ में जवाब देंगे।");
         setShowKeyboard(true);
-        setStateSafe(VOICE_CALL_STATES.LISTENING);
+        setStateSafe(VOICE_CALL_STATES.MIC_UNAVAILABLE);
       }
     };
 
@@ -752,9 +763,21 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
       speechCtrlRef.current?.setPaused(true);
       setInterimText("");
       setStateSafe(VOICE_CALL_STATES.MUTED);
+    } else if (sttSupported && !speechCtrlRef.current?.active && !requestRef.current && !playbackRef.current) {
+      restartMicrophone();
     } else {
       resumeListeningAfterTurn();
     }
+  };
+
+  const restartMicrophone = () => {
+    if (micMutedRef.current || requestRef.current || playbackRef.current) return;
+    clearTimeout(speakerCooldown.current);
+    setMicNotice("");
+    setInterimText("");
+    setMicLevel(0);
+    setStateSafe(VOICE_CALL_STATES.CONNECTING);
+    speechCtrlRef.current?.start();
   };
 
   const toggleSpeaker = () => {
@@ -954,9 +977,9 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
       </div>
 
       {/* Optional Notice */}
-      {notice && (
+      {(notice || micNotice) && (
         <div className="pandit-call-notice" role="alert">
-          {notice}
+          {notice || micNotice}
         </div>
       )}
 
@@ -1011,6 +1034,12 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
       )}
 
       <div className="pandit-call-audio-recovery">
+        {!muted && callState === VOICE_CALL_STATES.LISTENING && interimText && (
+          <button type="button" onClick={() => speechCtrlRef.current?.finishTurn()}>सवाल भेजें</button>
+        )}
+        {!muted && sttSupported && (micNotice || callState === VOICE_CALL_STATES.MIC_UNAVAILABLE) && (
+          <button type="button" onClick={restartMicrophone}>माइक फिर शुरू करें</button>
+        )}
         {(callState === VOICE_CALL_STATES.SPEAKING || callState === VOICE_CALL_STATES.THINKING) && !muted && (
           <button type="button" onClick={handleUserInterruption}>बीच में बोलें</button>
         )}
