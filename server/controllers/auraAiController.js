@@ -3374,7 +3374,7 @@ ${memoryContextText || "Guest shopper."}`;
     const isPanditVoiceCall = effectiveMode === "panditji" && req.body?.voiceCall === true;
     let effectiveSystemPrompt = systemPrompt;
     if (isPanditVoiceCall) {
-      effectiveSystemPrompt += "\n\nVOICE CONVERSATION: This is a spoken turn. Use natural, respectful Hindi or the user's language. Answer the current question in two to four short sentences, then ask one useful follow-up if needed. Use verified Kundli data when available. For a longer reading, offer to explain one part at a time. The voice format takes precedence over report length and section headings. Avoid tables, emojis, URLs, markdown and repeated greetings.";
+      effectiveSystemPrompt += "\n\nVOICE CONVERSATION: This is a spoken turn. Use natural, respectful Hindi or the user's language. Answer the current question in two to four short sentences, then ask one useful follow-up if needed. Use verified Kundli data when available. Distinguish botanical facts from spiritual tradition. For example, describe Rudraksha as a seed from a tree, and attribute the story about Shiva’s tears to Hindu tradition. Describe astrological and spiritual benefits as beliefs, and never promise health or life outcomes. For a longer reading, offer to explain one part at a time. The voice format takes precedence over report length and section headings. Avoid tables, emojis, URLs, markdown and repeated greetings.";
     }
     if (isContinuation) {
       effectiveSystemPrompt += `\n\nCONTINUATION DIRECTIVE (MANDATORY): The user is asking to seamlessly continue the previous response directly from where it stopped.
