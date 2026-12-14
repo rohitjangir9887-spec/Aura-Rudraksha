@@ -20744,3 +20744,21 @@ div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-t
     margin-right: auto;
   }
 }
+
+.aura-kokoro-reader {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 1px solid #d8bd95;
+  border-radius: 16px;
+  background: #fff8e9;
+  color: #753b17;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pandit-call-audio-recovery { display:flex; justify-content:center; gap:8px; flex-wrap:wrap; padding:4px 0; }
+.pandit-call-audio-recovery button { border:1px solid #fae2b760; border-radius:16px; padding:5px 10px; background:#ffffff13; color:inherit; font-size:12px; }

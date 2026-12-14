@@ -22,7 +22,6 @@ import { sanitizeTextForSpeech, speechSentences } from "../lib/callSpeech";
 import { auraAiClient } from "../lib/auraAiClient";
 import {
   ContinuousSpeechController,
-  VoiceVadMonitor,
   isLowMemoryDevice,
   listAudioOutputDevices,
   supportsAudioOutputSelection,
@@ -87,6 +86,8 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
   const [sttSupported] = useState(() => supportsSpeechRecognition());
 
   const dialogRef = useRef(null);
+  const speakerCooldown = useRef(null);
+  const spokenParts = useRef([]);
   const transcriptRef = useRef(null);
   const outputAudioRef = useRef(null);
   const requestRef = useRef(null);
@@ -98,7 +99,6 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
   const kokoroReadyRef = useRef(false);
   const kokoroProviderRef = useRef("wasm");
   const speechCtrlRef = useRef(null);
-  const vadMonitorRef = useRef(null);
   const epochRef = useRef(0);
   const callStateRef = useRef(VOICE_CALL_STATES.CONNECTING);
   const micMutedRef = useRef(false);
@@ -129,6 +129,7 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
   }, [messages, interimText]);
 
   const stopPlayback = useCallback(() => {
+    clearTimeout(speakerCooldown.current);
     epochRef.current++;
     queueRef.current = [];
     const active = playbackRef.current;
@@ -142,11 +143,6 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
       try {
         outputAudioRef.current.pause();
         outputAudioRef.current.removeAttribute("src");
-      } catch {}
-    }
-    if (typeof window !== "undefined") {
-      try {
-        window.speechSynthesis?.cancel();
       } catch {}
     }
   }, []);
@@ -195,8 +191,6 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
     stopPlayback();
     speechCtrlRef.current?.stop();
     speechCtrlRef.current = null;
-    vadMonitorRef.current?.stop();
-    vadMonitorRef.current = null;
     if (workerRef.current) {
       try {
         workerRef.current.terminate();
@@ -234,8 +228,14 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
       setStateSafe(VOICE_CALL_STATES.MUTED);
       return;
     }
-    setStateSafe(VOICE_CALL_STATES.LISTENING);
-    speechCtrlRef.current?.setPaused(false);
+    clearTimeout(speakerCooldown.current);
+    const resume = () => {
+      if (micMutedRef.current || requestRef.current || playbackRef.current || callStateRef.current === VOICE_CALL_STATES.ENDED) return;
+      speechCtrlRef.current?.setPaused(false);
+      setStateSafe(VOICE_CALL_STATES.LISTENING);
+    };
+    if (spokenParts.current.length) speakerCooldown.current = setTimeout(resume, 900);
+    else resume();
   }, [setStateSafe]);
 
   const encodeWavBlob = useCallback((float32Samples, sampleRate = 24000) => {
@@ -291,6 +291,7 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
     };
 
     const spokenText = sanitizeTextForSpeech(next);
+    if (spokenText) spokenParts.current = [...spokenParts.current, spokenText].slice(-6);
     if (!spokenText) {
       done();
       return;
@@ -405,6 +406,8 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
 
     let synthDone = false;
     const wordCount = spokenText.split(/\s+/).filter(Boolean).length;
+    let audioStarted = false;
+    utterance.onstart = () => { audioStarted = true; };
     const keepAliveId = setInterval(() => {
       try {
         if (window.speechSynthesis?.paused) window.speechSynthesis.resume();
@@ -414,6 +417,8 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
       if (!synthDone) {
         synthDone = true;
         clearInterval(keepAliveId);
+        window.speechSynthesis?.cancel();
+        if (!audioStarted) setNotice("डिवाइस से आवाज़ नहीं आई। जवाब पढ़ें या दोबारा सुनें।");
         done();
       }
     }, Math.max(5000, wordCount * 950 + 2500));
@@ -439,7 +444,10 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
         synthDone = true;
         clearInterval(keepAliveId);
         clearTimeout(synthWatchdog);
-        if (epochRef.current === generation) done();
+        if (epochRef.current === generation) {
+          setNotice("आवाज़ नहीं चल पाई। जवाब नीचे पढ़ें या फिर सुनें।");
+          done();
+        }
       }
     };
     setStateSafe(VOICE_CALL_STATES.SPEAKING);
@@ -582,14 +590,12 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
 
   const submitQuestionRef = useRef(submitQuestion);
   submitQuestionRef.current = submitQuestion;
-  const handleUserInterruptionRef = useRef(handleUserInterruption);
-  handleUserInterruptionRef.current = handleUserInterruption;
   const resumeListeningAfterTurnRef = useRef(resumeListeningAfterTurn);
   resumeListeningAfterTurnRef.current = resumeListeningAfterTurn;
   const cleanupAllResourcesRef = useRef(cleanupAllResources);
   cleanupAllResourcesRef.current = cleanupAllResources;
 
-  // Lifecycle: auto-connect Kokoro Psi + hardware mic + continuous STT immediately on mount
+  // Lifecycle: load Kokoro Psi and start continuous speech recognition.
   useEffect(() => {
     const element = dialogRef.current;
     if (element && typeof element.showModal === "function" && !element.open) {
@@ -598,6 +604,7 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
       } catch {}
     }
 
+    window.dispatchEvent(new Event("aura:stop-reader"));
     const startedAtMs = Date.now();
     const timerId = setInterval(() => {
       const nextSecs = Math.floor((Date.now() - startedAtMs) / 1000);
@@ -663,45 +670,30 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
     };
     void loadKokoroPsi();
 
-    // 2. Start VAD + Microphone + Continuous Hands-Free STT
+    // 2. Start continuous hands-free recognition
     let mounted = true;
     const initCallAudio = async () => {
-      const vad = new VoiceVadMonitor({
-        onLevel: level => {
-          if (mounted) setMicLevel(level);
-        },
-        onSpeechStart: rms => {
-          if (!mounted) return;
-          if ((callStateRef.current === VOICE_CALL_STATES.SPEAKING || callStateRef.current === VOICE_CALL_STATES.THINKING) && rms >= 0.11) {
-            handleUserInterruptionRef.current();
-          }
-        }
-      });
-      vadMonitorRef.current = vad;
-      const micRes = await vad.start();
-      if (!mounted) {
-        vad.stop();
-        return;
-      }
-
-      if (supportsAudioOutputSelection()) {
-        const list = await listAudioOutputDevices();
-        if (mounted) setAudioOutputs(list);
-      }
-
-      if (!micRes.ok && micRes.reason !== "unsupported") {
-        setNotice("माइक्रोफ़ोन अनुमति नहीं मिली — आप नीचे लिखकर भी पंडितजी से बात कर सकते हैं।");
-        setShowKeyboard(true);
-      }
+      // Speech recognition owns the mic. A second open hardware capture can
+      // block recognition on Android or flag the speaker output as speech.
+      if (supportsAudioOutputSelection()) void onDeviceChange();
 
       const speechCtrl = new ContinuousSpeechController({
         lang: "hi-IN",
         pauseCommitMs: 580,
         onInterim: text => {
-          if (mounted) setInterimText(text);
+          if (mounted) {
+            setInterimText(text);
+            setMicLevel(text ? 0.55 : 0);
+          }
         },
         onFinal: text => {
-          if (!mounted) return;
+          if (!mounted || micMutedRef.current || requestRef.current || playbackRef.current) return;
+          const normalize = value => value.normalize("NFC").toLocaleLowerCase("hi").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+          const phrase = normalize(text);
+          if (phrase.length >= 9 && spokenParts.current.some(part => normalize(part).includes(phrase))) {
+            setInterimText("");
+            return;
+          }
           void submitQuestionRef.current(text);
         },
         onError: code => {
@@ -756,7 +748,6 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
     const nextMuted = !micMutedRef.current;
     micMutedRef.current = nextMuted;
     setMuted(nextMuted);
-    vadMonitorRef.current?.setMuted(nextMuted);
     if (nextMuted) {
       speechCtrlRef.current?.setPaused(true);
       setInterimText("");
@@ -1018,6 +1009,24 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
           )}
         </div>
       )}
+
+      <div className="pandit-call-audio-recovery">
+        {(callState === VOICE_CALL_STATES.SPEAKING || callState === VOICE_CALL_STATES.THINKING) && !muted && (
+          <button type="button" onClick={handleUserInterruption}>बीच में बोलें</button>
+        )}
+        {messages.some(message => message.sender === "ai" && message.text) && (
+          <button type="button" disabled={callState === VOICE_CALL_STATES.THINKING} onClick={() => {
+            const reply = [...messages].reverse().find(message => message.sender === "ai" && message.text);
+            if (!reply) return;
+            stopPlayback();
+            soundEnabledRef.current = true;
+            setSound(true);
+            void audioContextRef.current?.resume().catch(() => {});
+            queueRef.current = [reply.text];
+            void playQueue();
+          }}>जवाब फिर सुनें</button>
+        )}
+      </div>
 
       {/* Optional Keyboard Input */}
       {showKeyboard && (

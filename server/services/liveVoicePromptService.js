@@ -285,6 +285,7 @@ export function buildLiveVoiceSystemPrompt({
     parts.push(`संदर्भ सारांश (प्रारूप हमेशा 1-3 छोटे बोलचाल के वाक्य रखें):\n${basePrompt.slice(0, 1200)}`);
   }
 
+  parts.push("प्रतिलिपि को दोहराने के बजाय सवाल का सीधा जवाब दें।");
   return parts.join("\n\n");
 }
 
