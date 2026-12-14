@@ -10,19 +10,6 @@ const modelRoot = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/re
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = { wasm: wasmUrl, mjs: wasmModule };
 let engine;
-let resolvedProvider = "wasm";
-
-async function detectPreferredProvider() {
-  try {
-    const devMem = Number(self.navigator?.deviceMemory || 4);
-    if (devMem <= 3) return "wasm";
-    if (self.navigator?.gpu && typeof self.navigator.gpu.requestAdapter === "function") {
-      const adapter = await self.navigator.gpu.requestAdapter().catch(() => null);
-      if (adapter) return "webgpu";
-    }
-  } catch (_) {}
-  return "wasm";
-}
 
 async function asset(file) {
   const url = modelRoot + file;
@@ -36,29 +23,16 @@ async function asset(file) {
 }
 
 async function initialize() {
-  const [model, tokenizer, voice, preferredProvider] = await Promise.all([
+  const [model, tokenizer, voice] = await Promise.all([
     asset("onnx/model_quantized.onnx").then(response => response.arrayBuffer()),
     asset("tokenizer.json").then(response => response.json()),
-    asset(`voices/${KOKORO_PRIMARY_VOICE_ID}.bin`).then(response => response.arrayBuffer()),
-    detectPreferredProvider()
+    asset(`voices/${KOKORO_PRIMARY_VOICE_ID}.bin`).then(response => response.arrayBuffer())
   ]);
 
-  let session;
   const bytes = new Uint8Array(model);
-  if (preferredProvider === "webgpu") {
-    try {
-      session = await ort.InferenceSession.create(bytes, { executionProviders: ["webgpu", "wasm"] });
-      resolvedProvider = "webgpu";
-    } catch {
-      session = await ort.InferenceSession.create(bytes, { executionProviders: ["wasm"] });
-      resolvedProvider = "wasm";
-    }
-  } else {
-    session = await ort.InferenceSession.create(bytes, { executionProviders: ["wasm"] });
-    resolvedProvider = "wasm";
-  }
+  const session = await ort.InferenceSession.create(bytes, { executionProviders: ["wasm"] });
 
-  return { session, vocab: tokenizer.model.vocab, voice: new Float32Array(voice), provider: resolvedProvider };
+  return { session, vocab: tokenizer.model.vocab, voice: new Float32Array(voice), provider: "wasm" };
 }
 
 self.onmessage = async ({ data }) => {

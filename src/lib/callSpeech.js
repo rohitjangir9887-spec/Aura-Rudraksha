@@ -15,7 +15,7 @@ export function speechSentences(text, finished = false) {
   const parts = [];
   const content = sanitizeTextForSpeech(text);
   let end = 0;
-  for (const match of content.matchAll(/(?:[।!?]+(?:\s+|$)|\.(?=\s|$)(?:\s+|$)|\n+)/gu)) {
+  for (const match of content.matchAll(/(?:[।!?]+(?:\s+|$)|\.(?=\s|$)(?:\s+|$)|,\s+)/gu)) {
     const cut = match.index + match[0].length;
     const unit = content.slice(end, cut).trim();
     if (unit) parts.push(unit);

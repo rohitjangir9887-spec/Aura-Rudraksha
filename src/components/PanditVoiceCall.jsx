@@ -696,7 +696,7 @@ export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, convers
           if (!mounted || micMutedRef.current || requestRef.current || playbackRef.current) return;
           const normalize = value => value.normalize("NFC").toLocaleLowerCase("hi").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
           const phrase = normalize(text);
-          if (phrase.length >= 9 && spokenParts.current.some(part => normalize(part).includes(phrase))) {
+          if (phrase.length >= 9 && normalize(spokenParts.current.join(" ")).includes(phrase)) {
             setInterimText("");
             return;
           }
