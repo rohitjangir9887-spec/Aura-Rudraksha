@@ -52,6 +52,11 @@ const AI_SETTING_FIELDS = {
   selectedNimModel: "string", nvidiaModel: "string", activeAiModel: "string"
 };
 
+function publicAiSettings(settings) {
+  const { nvidiaApiKey, nemotronApiKey, geminiApiKey, apiKey, ...safeSettings } = settings;
+  return safeSettings;
+}
+
 // Rate limiting in-memory map
 const rateLimitMap = new Map();
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
@@ -206,14 +211,16 @@ export async function resolveActiveWebsiteAiModel() {
 }
 
 let cachedNvidiaKey = "";
+let nvidiaKeyCacheUntil = 0;
 let cachedGeminiKey = "";
 
 export function setCachedNvidiaKey(key) {
   cachedNvidiaKey = (key || "").trim();
+  nvidiaKeyCacheUntil = Date.now() + 30000;
 }
 
 export async function resolveNvidiaKey() {
-  if (cachedNvidiaKey) return cachedNvidiaKey;
+  if (cachedNvidiaKey && Date.now() < nvidiaKeyCacheUntil) return cachedNvidiaKey;
   const envKey = (
     process.env.NVIDIA_API_KEY ||
     process.env.NEMOTRON_API_KEY ||
@@ -222,16 +229,12 @@ export async function resolveNvidiaKey() {
     process.env.OPENAI_API_KEY ||
     ""
   ).trim();
-  if (envKey) {
-    cachedNvidiaKey = envKey;
-    return envKey;
-  }
   if (isDbConnected()) {
     try {
       const setting = await AuraAISetting.findOne().select("nvidiaApiKey nemotronApiKey apiKey").lean();
       const dbKey = (setting?.nvidiaApiKey || setting?.nemotronApiKey || setting?.apiKey || "").trim();
       if (dbKey) {
-        cachedNvidiaKey = dbKey;
+        setCachedNvidiaKey(dbKey);
         return dbKey;
       }
     } catch (_) {}
@@ -239,12 +242,13 @@ export async function resolveNvidiaKey() {
       const storeSetting = await Setting.findOne().select("nvidiaApiKey nemotronApiKey apiKey").lean();
       const dbKey = (storeSetting?.nvidiaApiKey || storeSetting?.nemotronApiKey || storeSetting?.apiKey || "").trim();
       if (dbKey) {
-        cachedNvidiaKey = dbKey;
+        setCachedNvidiaKey(dbKey);
         return dbKey;
       }
     } catch (_) {}
   }
-  return "";
+  setCachedNvidiaKey(envKey);
+  return envKey;
 }
 
 export async function resolveGeminiKey() {
@@ -4876,7 +4880,7 @@ export async function getAuraAISettings(req, res, next) {
     settings.nvidiaModel = resolvedModel;
     settings.availableModels = WEBSITE_AI_MODELS;
 
-    return res.json({ success: true, data: settings });
+    return res.json({ success: true, data: publicAiSettings(settings) });
   } catch (err) {
     next(err);
   }
@@ -4888,8 +4892,10 @@ export async function getAuraAISettings(req, res, next) {
 export async function updateAuraAISettings(req, res, next) {
   try {
     const cleanUpdates = pickFields(req.body, AI_SETTING_FIELDS);
-    if (cleanUpdates.nvidiaApiKey || cleanUpdates.nemotronApiKey) {
-      setCachedNvidiaKey(cleanUpdates.nvidiaApiKey || cleanUpdates.nemotronApiKey);
+    const updatedNvidiaKey = cleanUpdates.nvidiaApiKey || cleanUpdates.nemotronApiKey;
+    if (updatedNvidiaKey) {
+      cleanUpdates.nvidiaApiKey = updatedNvidiaKey;
+      cleanUpdates.nemotronApiKey = updatedNvidiaKey;
     }
 
     const chosenModel = normalizeWebsiteAiModelId(
@@ -4925,15 +4931,17 @@ export async function updateAuraAISettings(req, res, next) {
       if (updated) {
         inMemoryStore.aiSettings = { ...inMemoryStore.aiSettings, ...updated };
       }
+      if (updatedNvidiaKey) setCachedNvidiaKey(updatedNvidiaKey);
       return res.json({
         success: true,
-        data: { ...(updated || inMemoryStore.aiSettings), availableModels: WEBSITE_AI_MODELS }
+        data: publicAiSettings({ ...(updated || inMemoryStore.aiSettings), availableModels: WEBSITE_AI_MODELS })
       });
     }
 
+    if (updatedNvidiaKey) setCachedNvidiaKey(updatedNvidiaKey);
     return res.json({
       success: true,
-      data: { ...inMemoryStore.aiSettings, availableModels: WEBSITE_AI_MODELS }
+      data: publicAiSettings({ ...inMemoryStore.aiSettings, availableModels: WEBSITE_AI_MODELS })
     });
   } catch (err) {
     next(err);
