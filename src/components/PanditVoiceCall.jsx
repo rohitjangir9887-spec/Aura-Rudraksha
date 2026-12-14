@@ -92,7 +92,7 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
       const timer = setTimeout(() => {
         workerCalls.current.delete(id);
         resolve(null);
-      }, text ? 3500 : 190_000);
+      }, text ? 12_000 : 190_000);
       workerCalls.current.set(id, data => { clearTimeout(timer); resolve(data); });
       worker.current.postMessage({ id, text });
     });
@@ -100,7 +100,7 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
 
   async function enableKokoro() {
     if (worker.current || !window.AudioContext || !window.Worker) return;
-    const context = new AudioContext();
+    const context = audioContext.current || new AudioContext();
     audioContext.current = context;
     void context.resume().catch(() => {});
     setVoiceModel("loading");
@@ -318,8 +318,16 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
         <h2 id="pandit-call-title">AI पंडितजी</h2>
         <span>वैदिक परामर्श · AI की आवाज़</span>
       </div>
-      <button type="button" className="pandit-call-voice" disabled={voiceModel === "loading" || voiceModel === "kokoro"} onClick={enableKokoro}>
-        {{ browser: "Kokoro हिंदी आवाज़ डाउनलोड करें", loading: "हिंदी आवाज़ लोड हो रही है…", kokoro: "Kokoro · हिंदी आवाज़", failed: "Kokoro फिर लोड करें" }[voiceModel]}
+      <button type="button" className="pandit-call-voice" disabled={voiceModel === "loading"} onClick={() => {
+        if (voiceModel !== "kokoro") { void enableKokoro(); return; }
+        kokoroReady.current = false;
+        worker.current?.terminate();
+        worker.current = null;
+        workerCalls.current.forEach(resolve => resolve(null));
+        workerCalls.current.clear();
+        setVoiceModel("browser");
+      }}>
+        {{ browser: "Kokoro हिंदी आवाज़ · 92 MB मॉडल", loading: "हिंदी आवाज़ लोड हो रही है…", kokoro: "Kokoro चालू · ब्राउज़र आवाज़ चुनें", failed: "Kokoro फिर लोड करें" }[voiceModel]}
       </button>
       <p className="pandit-call-status" role="status">{notice || status}</p>
       <div className="pandit-call-conversation" ref={transcript} aria-label="बातचीत">
