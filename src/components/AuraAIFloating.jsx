@@ -38,6 +38,7 @@ import { triggerHaptic } from "../lib/haptics";
 import { AuraAIChatOrderModal } from "./AuraAIChatOrderModal";
 import { AuraAIMessageContent } from "./AuraAIMessageContent";
 import { VoiceReader } from "./VoiceReader";
+import { Phone } from "lucide-react";
 import { PanditVoiceCall } from "./PanditVoiceCall";
 import { AuraAIChatHistoryModal } from "./AuraAIChatHistoryModal";
 import { AuraAISavedKundaliModal } from "./AuraAISavedKundaliModal";
@@ -114,6 +115,7 @@ export function AuraAIFloating() {
   }, []);
 
   const isOpen = isOpenState;
+  useEffect(() => { if (!isOpen) setShowVoiceCall(false); }, [isOpen]);
   const isOpenRef = useRef(isOpenState);
   isOpenRef.current = isOpen;
   
@@ -1624,7 +1626,7 @@ export function AuraAIFloating() {
 
   return (
     <div className="aura-floating-design">
-      {showVoiceCall && <PanditVoiceCall onClose={() => setShowVoiceCall(false)} birthDetails={activeBirthDetails} conversationId={conversationId} />}
+      {isOpen && showVoiceCall && <PanditVoiceCall onClose={() => setShowVoiceCall(false)} birthDetails={activeBirthDetails} conversationId={conversationId} />}
       {/* 1. Floating Action Pill - Immediate mount/unmount without exit trap */}
       {!isOpen && !isDismissed && location.pathname === "/" && (
         <div
@@ -1917,7 +1919,7 @@ export function AuraAIFloating() {
                 </button>
               </div>
 
-              {mode === "panditji" && <button type="button" className="aura-call-prompt" onClick={() => { stopBackgroundAiExecution(); setShowVoiceCall(true); }}>☎ पंडितजी से आवाज़ में बात करें</button>}
+              {mode === "panditji" && <button type="button" className="aura-call-prompt" onClick={() => { stopBackgroundAiExecution(); setShowVoiceCall(true); }}><Phone size={14} aria-hidden="true" /> पंडितजी से आवाज़ में बात करें</button>}
               <FloatingShortcuts
                 key={mode}
                 mode={mode}

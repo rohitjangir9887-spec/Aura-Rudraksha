@@ -3391,7 +3391,11 @@ ${memoryContextText || "Guest shopper."}`;
       }
     }
 
+    const isPanditVoiceCall = effectiveMode === "panditji" && req.body?.voiceCall === true;
     let effectiveSystemPrompt = systemPrompt;
+    if (isPanditVoiceCall) {
+      effectiveSystemPrompt += "\n\nVOICE CONVERSATION: This is a spoken turn. Use natural, respectful Hindi or the user's language. Answer the current question in two to four short sentences, then ask one useful follow-up if needed. Use verified Kundli data when available. For a longer reading, offer to explain one part at a time. The voice format takes precedence over report length and section headings. Avoid tables, emojis, URLs, markdown and repeated greetings.";
+    }
     if (isContinuation) {
       effectiveSystemPrompt += `\n\nCONTINUATION DIRECTIVE (MANDATORY): The user is asking to seamlessly continue the previous response directly from where it stopped.
 - DO NOT start with any greeting (e.g. "Namaste", "🙏", "Pranam", or "Devotee").
@@ -4101,7 +4105,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
     const NON_STREAM_TIMEOUT_MS = 14000;
     const nonStreamDeadline = Date.now() + 26000;
     const shouldUseDeterministicNonStream = effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange));
-    const nonStreamMaxTokens = effectiveMode === "panditji" ? 6144 : 2400;
+    const nonStreamMaxTokens = isPanditVoiceCall ? 550 : effectiveMode === "panditji" ? 6144 : 2400;
 
     const nonStreamActiveModel = await resolveActiveWebsiteAiModel();
     const preferGeminiNonStream = isGeminiModelName(nonStreamActiveModel);
@@ -4179,7 +4183,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
     }
 
     // Guarantee comprehensive detail in Non-Streaming Pandit Ji mode (unless balanced/flexible style requested)
-    if (generatedSuccessfully && effectiveMode === "panditji" && astroIntent.type !== "greeting" && !isBalancedConversationalStyle && precomputedPanditJiReference) {
+    if (generatedSuccessfully && !isPanditVoiceCall && effectiveMode === "panditji" && astroIntent.type !== "greeting" && !isBalancedConversationalStyle && precomputedPanditJiReference) {
       const cleanedCurrent = cleanServerAiText(stripInternalJsonFromCustomerText(aiResponseText));
       if (isContinuation) {
         if (cleanedCurrent.length < 180 && continuationReferenceFallback) {

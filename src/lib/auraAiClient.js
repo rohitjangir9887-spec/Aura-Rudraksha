@@ -700,13 +700,16 @@ export const auraAiClient = {
     notesContext = "",
     isContinuation = false,
     continuationTail = "",
-    panditPreferences = null
+    panditPreferences = null,
+    voiceCall = false,
+    signal
   }) {
     try {
       const token = await authClient.getToken();
       const guestSessionId = auraChatStore.getGuestSessionId();
       const res = await fetch(`${API_BASE}/chat`, {
         method: "POST",
+        signal,
         headers: {
           "Content-Type": "application/json",
           "X-Guest-Session-ID": guestSessionId,
@@ -726,7 +729,8 @@ export const auraAiClient = {
           notesContext,
           isContinuation: Boolean(isContinuation),
           continuationTail: String(continuationTail || ""),
-          panditPreferences: panditPreferences || null
+          panditPreferences: panditPreferences || null,
+          ...(voiceCall ? { voiceCall: true } : {})
         })
       });
 
@@ -756,6 +760,7 @@ export const auraAiClient = {
       }
       return parseAuraAiPayload(data.data || data);
     } catch (err) {
+      if (signal?.aborted) return null;
       console.warn("Aura AI API notice:", err?.message || err);
       return {
         text: `Aura AI abhi temporarily unavailable hai. 🙏\nAap hamari customer support team se directly contact kar sakte hain:\n\n📞 **Phone / WhatsApp:** +91 9672996531\n✉️ **Email:** aurarudrakshaofficial@gmail.com`,
