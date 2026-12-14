@@ -8,6 +8,7 @@ import { emitToast } from "../context/ToastContext";
 export function AuraAIChatHistoryModal({ isOpen, onClose, onSelectSession, currentMode = "panditji" }) {
   const [sessions, setSessions] = useState([]);
   const [activeConvId, setActiveConvId] = useState("");
+  const [erasing, setErasing] = useState("");
 
   const loadSessions = () => {
     try {
@@ -86,6 +87,28 @@ export function AuraAIChatHistoryModal({ isOpen, onClose, onSelectSession, curre
       setSessions(updated);
       emitToast("परामर्श सत्र हटा दिया गया (Chat Deleted)", "info");
     } catch (_) {}
+  };
+
+  const handleVoiceDelete = async (event, sessionId) => {
+    event.stopPropagation();
+    if (erasing || !window.confirm("इस कॉल के लिखित सवाल-जवाब सर्वर और इस डिवाइस से हटाएँ? सामान्य चैट नहीं हटेगी।")) return;
+    const owner = auraChatStore.getCurrentUserUid();
+    setErasing(sessionId);
+    try {
+      const result = await auraAiClient.deleteConversation(sessionId, { voiceOnly: true });
+      if (owner !== auraChatStore.getCurrentUserUid()) return;
+      if (!result?.success) {
+        emitToast("सर्वर से कॉल हटने की पुष्टि नहीं हुई। फिर कोशिश करें।", "error");
+        return;
+      }
+      auraChatStore.removeVoiceTranscript(sessionId);
+      loadSessions();
+      emitToast("इस कॉल का लिखित रिकॉर्ड हटा दिया गया।", "success");
+    } catch {
+      emitToast("कॉल का रिकॉर्ड पूरी तरह नहीं हट सका। फिर कोशिश करें।", "error");
+    } finally {
+      setErasing("");
+    }
   };
 
   const handleNewChat = () => {
@@ -205,6 +228,12 @@ export function AuraAIChatHistoryModal({ isOpen, onClose, onSelectSession, curre
                     </div>
 
                     <div className="flex items-center gap-1">
+                      {(s.cloudVoice || s.messages?.some(message => message.channel === "voice")) && (
+                        <button type="button" disabled={Boolean(erasing)} onClick={(event) => handleVoiceDelete(event, s.id)}
+                          className="p-1.5 text-[10.5px] text-red-800 disabled:opacity-50">
+                          {erasing === s.id ? "हटा रहे हैं…" : "सिर्फ़ कॉल हटाएँ"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={(e) => handleDelete(e, s.id)}

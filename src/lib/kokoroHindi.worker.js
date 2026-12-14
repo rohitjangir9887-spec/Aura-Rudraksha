@@ -2,15 +2,15 @@ import * as ort from "onnxruntime-web/wasm";
 import wasmUrl from "../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm?url";
 import wasmModule from "../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs?url";
 import { hindiPhonemes } from "./hindiPhonemes";
+import { KOKORO_CACHE, KOKORO_FILES, KOKORO_MODEL_ROOT } from "./kokoroHindiAssets";
 
-const modelRoot = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/";
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = { wasm: wasmUrl, mjs: wasmModule };
 let engine;
 
 async function asset(file) {
-  const url = modelRoot + file;
-  const cache = await self.caches?.open("aura-kokoro-hindi-v1").catch(() => null);
+  const url = KOKORO_MODEL_ROOT + file;
+  const cache = await self.caches?.open(KOKORO_CACHE).catch(() => null);
   const hit = await cache?.match(url);
   if (hit) return hit;
   const response = await fetch(url, { signal: AbortSignal.timeout(180_000) });
@@ -21,9 +21,9 @@ async function asset(file) {
 
 async function initialize() {
   const [model, tokenizer, voice] = await Promise.all([
-    asset("onnx/model_quantized.onnx").then(response => response.arrayBuffer()),
-    asset("tokenizer.json").then(response => response.json()),
-    asset("voices/hm_omega.bin").then(response => response.arrayBuffer())
+    asset(KOKORO_FILES[0]).then(response => response.arrayBuffer()),
+    asset(KOKORO_FILES[1]).then(response => response.json()),
+    asset(KOKORO_FILES[2]).then(response => response.arrayBuffer())
   ]);
   const session = await ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ["wasm"] });
   return { session, vocab: tokenizer.model.vocab, voice: new Float32Array(voice) };
@@ -47,6 +47,13 @@ self.onmessage = async ({ data }) => {
       speed: new ort.Tensor("float32", [1], [1])
     });
     const samples = new Float32Array(outputs.waveform.data);
+    let peak = 0;
+    for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+    if (!Number.isFinite(peak) || !peak) throw new Error("Invalid speech samples");
+    if (peak > 0.98) {
+      const gain = 0.98 / peak;
+      for (let i = 0; i < samples.length; i++) samples[i] *= gain;
+    }
     self.postMessage({ id, samples }, [samples.buffer]);
   } catch (error) {
     console.warn("Kokoro Hindi synthesis failed:", String(error?.message || error).slice(0, 240));

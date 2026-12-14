@@ -537,7 +537,9 @@ export const auraAiClient = {
               notesContext,
               isContinuation,
               continuationTail,
-              panditPreferences
+              panditPreferences,
+              voiceCall,
+              signal: thisController.signal
             });
             if (fallbackRes && fallbackRes.text && fallbackRes.text.trim()) {
               finalData = fallbackRes;
@@ -874,11 +876,11 @@ export const auraAiClient = {
   },
 
   // Delete Conversation
-  async deleteConversation(id) {
+  async deleteConversation(id, { voiceOnly = false } = {}) {
     try {
       const token = await getAuthToken();
       const guestSessionId = auraChatStore.getGuestSessionId();
-      const res = await fetch(`${API_BASE}/conversations/${id}`, {
+      const res = await fetch(`${API_BASE}/conversations/${encodeURIComponent(id)}${voiceOnly ? "?channel=voice" : ""}`, {
         method: "DELETE",
         headers: {
           "X-Guest-Session-ID": guestSessionId,

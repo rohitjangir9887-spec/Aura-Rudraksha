@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Keyboard, Mic, MicOff, PhoneOff, Send, Volume2, VolumeX } from "lucide-react";
 import { auraChatStore } from "../lib/auraChatStore";
-import { shouldRetryQuietListen, speechSentences } from "../lib/callSpeech";
+import { shouldRetryQuietListen, speechSentences, voicePlainText } from "../lib/callSpeech";
 import { auraAiClient } from "../lib/auraAiClient";
+import { hasCachedPsi } from "../lib/kokoroHindiAssets";
+import { AuraAIMessageContent } from "./AuraAIMessageContent";
 import "./PanditVoiceCall.css";
 
-export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
+export function PanditVoiceCall({ onClose, birthDetails, conversationId, autoListen = true }) {
   const [voiceModel, setVoiceModel] = useState("browser");
   const [phase, setPhase] = useState("ready");
   const [notice, setNotice] = useState("");
@@ -19,6 +21,8 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
   const transcript = useRef(null);
   const recognition = useRef(null);
   const request = useRef(null);
+  const opening = useRef(null);
+  const connecting = useRef(null);
   const playback = useRef(null);
   const nextTurn = useRef(null);
   const handsFree = useRef(false);
@@ -39,11 +43,21 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
   useEffect(() => {
     const element = dialog.current;
     element.showModal();
+    if (autoListen && SpeechRecognition) {
+      handsFree.current = true;
+      opening.current = setTimeout(listen, 0);
+    }
+    let closed = false;
+    void hasCachedPsi(window.caches).then(cached => {
+      if (cached && !closed) void enableKokoro();
+    });
     const started = Date.now();
     const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 250);
     return () => {
+      closed = true;
       handsFree.current = false;
       clearInterval(timer);
+      clearTimeout(opening.current);
       clearTimeout(nextTurn.current);
       request.current?.abort();
       stopRecognition();
@@ -62,6 +76,7 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
   }, [messages]);
 
   function stopRecognition() {
+    clearTimeout(connecting.current);
     const instance = recognition.current;
     if (!instance) return;
     recognition.current = null;
@@ -152,7 +167,7 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
       playback.current = null;
       void playQueue();
     };
-    const text = next.replace(/https?:\/\/\S+|[*#_`|]/g, " ").trim();
+    const text = voicePlainText(next);
     if (!text) { done(); return; }
 
     if (kokoroReady.current && /[\u0900-\u097f]/.test(text)) {
@@ -175,7 +190,12 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
       }
     }
 
-    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) { done(); return; }
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+      setNotice("इस डिवाइस पर आवाज़ उपलब्ध नहीं है। जवाब नीचे पढ़ें।");
+      done();
+      return;
+    }
+    if (kokoroReady.current) setNotice("इस वाक्य के लिए ब्राउज़र की आवाज़ इस्तेमाल हो रही है।");
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = /[\u0900-\u097f]/.test(text) ? "hi-IN" : "en-IN";
     utterance.rate = 0.96;
@@ -214,19 +234,31 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
       sentenceCount = Math.max(sentenceCount, sentences.length);
       if (queue.current.length) void playQueue();
     };
-    const result = await auraAiClient.sendMessageStream({
+    const transport = new AbortController();
+    const cancelTransport = () => transport.abort();
+    controller.signal.addEventListener("abort", cancelTransport, { once: true });
+    const timer = setTimeout(cancelTransport, 28_000);
+    let result;
+    try {
+      result = await auraAiClient.sendMessageStream({
       message: question, conversationId, mode: "panditji", birthDetails,
       history: history.current.slice(-8),
       panditPreferences: { responseStyle: "balanced", chartStyle: "auto" },
-      voiceCall: true, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(34_000)]),
+      voiceCall: true, signal: transport.signal,
       onChunk: (_delta, text) => update(text)
-    });
+      });
+    } catch {
+      // Leave the failed question in the composer rather than stalling the call.
+    } finally {
+      clearTimeout(timer);
+      controller.signal.removeEventListener("abort", cancelTransport);
+    }
     if (controller.signal.aborted) return;
     request.current = null;
     if (!result?.text || result.isStaticFallback || result.aborted) {
       stopPlayback();
       handsFree.current = false;
-      setMessages(previous => previous.filter(entry => entry.id !== ai.id));
+      setMessages(previous => previous.filter(entry => entry.id !== ai.id && entry.id !== user.id));
       setPhase("ready");
       setTyped(question);
       setShowKeyboard(true);
@@ -256,7 +288,10 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
     const instance = new SpeechRecognition();
     recognition.current = instance;
     instance.lang = "hi-IN";
-    instance.onstart = () => { setNotice(""); setPhase("listening"); };
+    instance.onstart = () => {
+      clearTimeout(connecting.current);
+      if (recognition.current === instance) { setNotice(""); setPhase("listening"); }
+    };
     instance.onresult = event => {
       const words = event.results[event.resultIndex]?.[0]?.transcript;
       if (recognition.current === instance && words?.trim()) {
@@ -266,6 +301,7 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
     };
     instance.onerror = event => {
       if (recognition.current !== instance) return;
+      clearTimeout(connecting.current);
       recognitionError = event.error || "unknown";
       if (recognitionError === "no-speech") return;
       handsFree.current = false;
@@ -278,6 +314,7 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
     };
     instance.onend = () => {
       if (recognition.current !== instance) return;
+      clearTimeout(connecting.current);
       recognition.current = null;
       if (shouldRetryQuietListen({ handsFree: handsFree.current, muted: micMuted.current,
         retryUsed: quietRetryUsed.current, stopped: manualRecognitionStop.current, error: recognitionError })) {
@@ -291,8 +328,20 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
         setNotice("आवाज़ नहीं मिली। फिर बोलने के लिए माइक दबाएँ।");
       }
     };
-    try { instance.start(); }
+    try {
+      setPhase("connecting");
+      connecting.current = setTimeout(() => {
+        if (recognition.current !== instance) return;
+        stopRecognition();
+        handsFree.current = false;
+        setPhase("ready");
+        setNotice("माइक कनेक्ट नहीं हुआ। फिर कोशिश करें या सवाल लिखें।");
+        setShowKeyboard(true);
+      }, 15_000);
+      instance.start();
+    }
     catch {
+      clearTimeout(connecting.current);
       recognition.current = null;
       handsFree.current = false;
       setPhase("ready");
@@ -306,7 +355,11 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
     if (micMuted.current) {
       clearTimeout(nextTurn.current);
       stopRecognition();
-      if (phase === "listening") setPhase("ready");
+      if (phase === "listening" || phase === "connecting") setPhase("ready");
+    } else if (!request.current && !playback.current) {
+      quietRetryUsed.current = false;
+      handsFree.current = true;
+      listen();
     }
   }
 
@@ -322,6 +375,7 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
 
   const status = {
     ready: muted ? "माइक बंद है" : SpeechRecognition ? "बात शुरू करने के लिए माइक दबाएँ" : "इस ब्राउज़र में माइक से सवाल उपलब्ध नहीं है",
+    connecting: "माइक कनेक्ट हो रहा है…",
     listening: "सुन रहे हैं…",
     thinking: "उत्तर तैयार हो रहा है…",
     speaking: "पंडितजी बोल रहे हैं…"
@@ -349,12 +403,15 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
         workerCalls.current.clear();
         setVoiceModel("browser");
       }}>
-        {{ browser: "Kokoro हिंदी आवाज़ · 92 MB मॉडल", loading: "हिंदी आवाज़ लोड हो रही है…", kokoro: "Kokoro चालू · ब्राउज़र आवाज़ चुनें", failed: "Kokoro फिर लोड करें" }[voiceModel]}
+        {{ browser: "ब्राउज़र आवाज़ · Psi हिंदी चुनें (92 MB)", loading: "Psi हिंदी लोड हो रही है…", kokoro: "Psi हिंदी · ब्राउज़र आवाज़ चुनें", failed: "ब्राउज़र आवाज़ · Psi फिर लोड करें" }[voiceModel]}
       </button>
       <p className="pandit-call-status" role="status">{notice || status}</p>
       <div className="pandit-call-conversation" ref={transcript} aria-label="बातचीत">
         {messages.length === 0 && <p>नमस्ते। आप अपना सवाल पूछ सकते हैं। सवाल और जवाब लिखित चैट में सहेजे जाते हैं।{birthDetails ? " आपके जन्म विवरण परामर्श में उपलब्ध हैं।" : ""}</p>}
-        {messages.map((entry, index) => <p key={index} data-sender={entry.sender}><strong>{entry.sender === "user" ? "आप" : "पंडितजी"}</strong>{entry.text}</p>)}
+        {messages.map(entry => <div key={entry.id} className="pandit-call-turn" data-sender={entry.sender}>
+          <strong className="pandit-call-speaker">{entry.sender === "user" ? "आप" : "पंडितजी"}</strong>
+          {entry.sender === "user" ? entry.text : <AuraAIMessageContent text={entry.text} sender="ai" />}
+        </div>)}
       </div>
       {(showKeyboard || !SpeechRecognition) && <form className="pandit-call-form" onSubmit={event => {
         event.preventDefault();
@@ -370,12 +427,13 @@ export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
         <button type="button" onClick={toggleMic} aria-pressed={muted}>{muted ? <MicOff /> : <Mic />}<span>{muted ? "अनम्यूट" : "म्यूट"}</span></button>
       </div>
       <div className="pandit-call-actions">
-        <button type="button" className="pandit-call-talk" disabled={!SpeechRecognition || muted} onClick={() => {
+        <button type="button" className="pandit-call-talk" disabled={!SpeechRecognition || muted || phase === "connecting"} onClick={() => {
           if (phase === "listening") {
             manualRecognitionStop.current = true;
             recognition.current?.stop();
             return;
           }
+          void audioContext.current?.resume().catch(() => {});
           quietRetryUsed.current = false;
           handsFree.current = true;
           listen();

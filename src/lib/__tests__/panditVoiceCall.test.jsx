@@ -58,7 +58,8 @@ describe("Panditji browser call", () => {
 
   it("restarts the microphone after the spoken reply and tolerates one quiet listen", async () => {
     auraAiClient.sendMessageStream.mockResolvedValue({ text: "नमस्ते।" });
-    click("बात शुरू करें");
+    advance();
+    expect(listeners).toHaveLength(1);
     await act(async () => {
       listeners[0].onresult({ resultIndex: 0, results: [[{ transcript: "नमस्ते" }]] });
     });
@@ -80,8 +81,24 @@ describe("Panditji browser call", () => {
     expect(mount.textContent).toContain("आवाज़ नहीं मिली");
   });
 
+  it("opens the built-in safe renderer for bold text and interrupts audio without replay", async () => {
+    auraAiClient.sendMessageStream.mockResolvedValue({ text: "**नमस्ते**।" });
+    advance();
+    await act(async () => {
+      listeners[0].onresult({ resultIndex: 0, results: [[{ transcript: "नमस्ते" }]] });
+    });
+    expect(spoken[0].text).toBe("नमस्ते।");
+    expect(mount.querySelector(".pandit-call-turn[data-sender=ai] strong:not(.pandit-call-speaker)")?.textContent).toBe("नमस्ते");
+    click("बीच में बोलें");
+    expect(listeners).toHaveLength(2);
+    expect(window.speechSynthesis.cancel).toHaveBeenCalled();
+    act(() => spoken[0].onend());
+    advance();
+    expect(listeners).toHaveLength(2);
+  });
+
   it("does not restart mic after permission denial or a manual stop", () => {
-    click("बात शुरू करें");
+    advance();
     act(() => { listeners[0].onerror({ error: "not-allowed" }); listeners[0].onend(); });
     advance();
     expect(listeners).toHaveLength(1);

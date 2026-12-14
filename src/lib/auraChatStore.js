@@ -859,6 +859,30 @@ export const auraChatStore = {
     }
   },
 
+  // Remove voice messages from both views of the same conversation.
+  removeVoiceTranscript(sessionId) {
+    const uid = this.getCurrentUserUid();
+    const isActive = sessionId === this.getConversationId();
+    for (const mode of ["standard", "panditji"]) {
+      const key = `aura_ai_saved_sessions_${mode}_${uid}`;
+      const next = this.getSavedSessions(mode).flatMap(session => {
+        if (session.id !== sessionId) return [session];
+        const messages = (session.messages || []).filter(message => message.channel !== "voice");
+        const firstQuestion = messages.find(message => message.sender === "user");
+        return firstQuestion ? [{
+          ...session, title: String(firstQuestion.text || "Aura AI").slice(0, 45),
+          messages, messageCount: messages.length,
+        }] : [];
+      });
+      localStorage.setItem(key, JSON.stringify(next));
+      if (isActive) {
+        const messages = this.getMessages(mode).filter(message => message.channel !== "voice");
+        this.saveMessages(messages.length ? messages : [this.getDefaultInitialMessage(mode)], mode, true);
+      }
+      window.dispatchEvent(new CustomEvent("aura_ai_history_updated", { detail: { mode, uid, count: next.length } }));
+    }
+  },
+
   // Delete a saved session
   deleteSession(sessionId, mode = "standard") {
     try {

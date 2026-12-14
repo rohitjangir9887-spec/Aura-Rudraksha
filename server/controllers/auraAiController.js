@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import OpenAI from "openai";
+import { LIVE_VOICE_SYSTEM_PROMPT } from "../services/liveVoicePrompt.js";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 
 import { AuraAISetting, AuraAIConversation } from "../models/AuraAI.js";
@@ -2356,6 +2357,7 @@ export function generateSmartCustomerFallbackResponse(message = "", matchedProdu
  * Main Chat Endpoint for Aura AI & AI Pandit Ji (NVIDIA NIM Strictly Enforced & SSE Streaming Supported)
  */
 export async function chatAuraAI(req, res, next) {
+  const requestStartedAt = Date.now();
   try {
     const {
       message,
@@ -3372,9 +3374,10 @@ ${memoryContextText || "Guest shopper."}`;
     }
 
     const isPanditVoiceCall = effectiveMode === "panditji" && req.body?.voiceCall === true;
+    const voiceDeadline = requestStartedAt + 24_000;
     let effectiveSystemPrompt = systemPrompt;
     if (isPanditVoiceCall) {
-      effectiveSystemPrompt += "\n\nVOICE CONVERSATION: This is a spoken turn. Use natural, respectful Hindi or the user's language. Answer the current question in two to four short sentences, then ask one useful follow-up if needed. Use verified Kundli data when available. Distinguish botanical facts from spiritual tradition. For example, describe Rudraksha as a seed from a tree, and attribute the story about Shiva’s tears to Hindu tradition. Describe astrological and spiritual benefits as beliefs, and never promise health or life outcomes. For a longer reading, offer to explain one part at a time. The voice format takes precedence over report length and section headings. Avoid tables, emojis, URLs, markdown and repeated greetings.";
+      effectiveSystemPrompt += `\n\n${LIVE_VOICE_SYSTEM_PROMPT}`;
     }
     if (isContinuation) {
       effectiveSystemPrompt += `\n\nCONTINUATION DIRECTIVE (MANDATORY): The user is asking to seamlessly continue the previous response directly from where it stopped.
@@ -3472,8 +3475,8 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
 
       // Separate fast first-token failover deadline from full streaming completion budget so long answers never stop mid-sentence
       const STREAM_FIRST_TOKEN_TIMEOUT_MS = 8500;
-      const firstTokenDeadline = Date.now() + 20000;
-      const streamCompletionDeadline = Date.now() + 55000;
+      const streamCompletionDeadline = isPanditVoiceCall ? voiceDeadline : Date.now() + 55_000;
+      const firstTokenDeadline = Math.min(Date.now() + 20_000, streamCompletionDeadline);
 
       // Resolve website-wide active model (honors Admin's saved choice across both NVIDIA NIM & Gemini)
       const activeWebsiteModel = await resolveActiveWebsiteAiModel();
@@ -3483,7 +3486,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       const geminiCandidates = buildGeminiCandidateList(preferGeminiStream ? activeWebsiteModel : "", 3);
 
       const shouldUseDeterministicStandard = effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange));
-      const streamMaxTokens = isPanditVoiceCall ? 550 : effectiveMode === "panditji" ? 6144 : 2400;
+      const streamMaxTokens = isPanditVoiceCall ? 320 : effectiveMode === "panditji" ? 6144 : 2400;
 
       // Real-time stream filter to strip hidden <think>...</think> / <reasoning>...</reasoning> blocks before emitting visible chunks
       const createVisibleStreamFilter = () => {
@@ -3707,7 +3710,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
         const sysPromptToUse = overrideSysPrompt || effectiveSystemPrompt;
 
         for (const gModel of geminiCandidates) {
-          const remainingBudgetMs = (fullStreamedText.trim() ? streamCompletionDeadline : streamCompletionDeadline) - Date.now();
+          const remainingBudgetMs = (isPanditVoiceCall ? deadline : streamCompletionDeadline) - Date.now();
           if (clientDisconnected || remainingBudgetMs < 2000) break;
           const attemptTimeoutMs = Math.min(22000, remainingBudgetMs);
           try {
@@ -4086,9 +4089,9 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
 
     const nonStreamNvidiaClient = getNvidiaClient();
     const NON_STREAM_TIMEOUT_MS = 14000;
-    const nonStreamDeadline = Date.now() + 26000;
+    const nonStreamDeadline = isPanditVoiceCall ? voiceDeadline : Date.now() + 26_000;
     const shouldUseDeterministicNonStream = effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange));
-    const nonStreamMaxTokens = isPanditVoiceCall ? 550 : effectiveMode === "panditji" ? 6144 : 2400;
+    const nonStreamMaxTokens = isPanditVoiceCall ? 320 : effectiveMode === "panditji" ? 6144 : 2400;
 
     const nonStreamActiveModel = await resolveActiveWebsiteAiModel();
     const preferGeminiNonStream = isGeminiModelName(nonStreamActiveModel);
@@ -4887,6 +4890,24 @@ export async function deleteAuraAIConversation(req, res, next) {
     const check = await verifyConversationOwnership(conv, req);
     if (!check.allowed) {
       return res.status(check.status || 403).json({ success: false, message: check.message });
+    }
+
+    if (req.query?.channel === "voice") {
+      // Scope the removal to the exact authorized document and the voice turns.
+      const filter = { _id: conv._id, userId: conv.userId };
+      if (conv.userId === "guest") filter.guestSessionId = conv.guestSessionId;
+      const result = await AuraAIConversation.updateOne(filter, [
+        { $set: { messages: { $filter: {
+          input: { $ifNull: ["$messages", []] },
+          as: "message",
+          cond: { $ne: [{ $ifNull: ["$$message.channel", "text"] }, "voice"] }
+        } } } },
+        { $set: {
+          lastMessageText: { $substrCP: [{ $ifNull: [{ $arrayElemAt: ["$messages.text", -1] }, ""] }, 0, 150] }
+        } }
+      ]);
+      if (!result.matchedCount) return res.status(409).json({ success: false, message: "Conversation changed. Please retry." });
+      return res.json({ success: true, message: "Voice transcript deleted" });
     }
 
     await AuraAIConversation.deleteOne({ conversationId: id });
