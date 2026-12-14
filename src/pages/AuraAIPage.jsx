@@ -27,6 +27,7 @@ import {
   History,
   Maximize2,
   Minimize2,
+  Phone,
   X
 } from "lucide-react";
 import { Shell } from "../components/Shell";
@@ -40,6 +41,7 @@ import { emitToast } from "../context/ToastContext";
 import { AuraAIChatOrderModal } from "../components/AuraAIChatOrderModal";
 import { AuraAIMessageContent } from "../components/AuraAIMessageContent";
 import { VoiceReader } from "../components/VoiceReader";
+import { PanditVoiceCall } from "../components/PanditVoiceCall";
 import { AuraAIChatHistoryModal } from "../components/AuraAIChatHistoryModal";
 import { AuraAISavedKundaliModal } from "../components/AuraAISavedKundaliModal";
 import { PanditJiVedicTools } from "../components/PanditJiVedicTools";
@@ -106,6 +108,19 @@ export function AuraAIPage() {
   const [activeBirthDetails, setActiveBirthDetails] = useState(() => auraChatStore.getVerifiedBirthDetails());
   const [panditPrefs, setPanditPrefs] = useState(() => auraChatStore.getPanditPreferences());
   const [savedPanditSessions, setSavedPanditSessions] = useState(() => auraChatStore.getSavedSessions("panditji"));
+  const [showVoiceCall, setShowVoiceCall] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.get("call") === "1";
+    } catch (_) {
+      return false;
+    }
+  });
+  const openPanditCall = () => {
+    setMode("panditji");
+    setMessages(auraChatStore.getMessages("panditji"));
+    setShowVoiceCall(true);
+  };
 
   // Helper to parse [AURA_KEYWORDS]: kw1 | kw2 | ... from AI text
   const parseAuraKeywords = (text) => {
@@ -1224,8 +1239,19 @@ export function AuraAIPage() {
                 </div>
               </div>
 
-              {/* Common Header Actions: History, Bookmark, Expand, Reset, Cart, Close */}
+              {/* Common Header Actions: Call, History, Bookmark, Expand, Reset, Cart, Close */}
               <div className="aura-ai-header-actions" role="toolbar" aria-label="Aura AI Common Controls">
+                <button
+                  type="button"
+                  onClick={openPanditCall}
+                  className="aura-ai-call-header"
+                  title="पंडितजी से बात करें"
+                  aria-label="पंडितजी से बात करें"
+                  aria-haspopup="dialog"
+                >
+                  <Phone size={13} strokeWidth={2.3} aria-hidden="true" />
+                  <span>पंडितजी से बात करें</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setShowChatHistoryModal(true)}
@@ -1607,6 +1633,7 @@ export function AuraAIPage() {
                             return (
                               <AuraQuickAiAssistantCard
                                 onSendPrompt={(q) => handleSend(q)}
+                                onStartVoiceCall={openPanditCall}
                               />
                             );
                           }
@@ -2184,6 +2211,24 @@ export function AuraAIPage() {
           handleSend(promptText);
         }}
       />
+
+      {showVoiceCall && (
+        <PanditVoiceCall
+          onClose={() => {
+            setShowVoiceCall(false);
+            setMessages(auraChatStore.getMessages("panditji"));
+            setSavedPanditSessions(auraChatStore.getSavedSessions("panditji"));
+          }}
+          onSwitchToText={() => {
+            setShowVoiceCall(false);
+            setMode("panditji");
+            setMessages(auraChatStore.getMessages("panditji"));
+            setSavedPanditSessions(auraChatStore.getSavedSessions("panditji"));
+          }}
+          birthDetails={activeBirthDetails}
+          conversationId={conversationId}
+        />
+      )}
     </Shell>
   );
 }

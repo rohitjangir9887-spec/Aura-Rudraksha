@@ -1,360 +1,1112 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Keyboard, Mic, MicOff, PhoneOff, Send, Volume2, VolumeX } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Bluetooth,
+  Copy,
+  Headphones,
+  Keyboard,
+  Maximize2,
+  MessageSquare,
+  Mic,
+  MicOff,
+  Minimize2,
+  Phone,
+  PhoneOff,
+  Send,
+  Speaker,
+  Volume2,
+  VolumeX,
+  WifiOff
+} from "lucide-react";
 import { auraChatStore } from "../lib/auraChatStore";
-import { speechSentences } from "../lib/callSpeech";
+import { sanitizeTextForSpeech, speechSentences } from "../lib/callSpeech";
 import { auraAiClient } from "../lib/auraAiClient";
+import {
+  ContinuousSpeechController,
+  VoiceVadMonitor,
+  isLowMemoryDevice,
+  listAudioOutputDevices,
+  supportsAudioOutputSelection,
+  supportsSpeechRecognition
+} from "../lib/voiceCallEngine";
+import { PanditjiPortraitSVG } from "./PanditjiPortraitSVG";
 import "./PanditVoiceCall.css";
 
-export function PanditVoiceCall({ onClose, birthDetails, conversationId }) {
-  const [voiceModel, setVoiceModel] = useState("browser");
-  const [phase, setPhase] = useState("ready");
+export const VOICE_CALL_STATES = {
+  IDLE: "Idle",
+  CONNECTING: "Connecting",
+  LISTENING: "Listening",
+  THINKING: "Thinking",
+  SPEAKING: "Speaking",
+  MUTED: "Muted",
+  INTERRUPTED: "Interrupted",
+  RECONNECTING: "Reconnecting",
+  ENDED: "Ended",
+  ERROR: "Error"
+};
+
+const STATE_STATUS_LABELS = {
+  [VOICE_CALL_STATES.IDLE]: "कॉल तैयार है",
+  [VOICE_CALL_STATES.CONNECTING]: "कनेक्ट हो रहा है...",
+  [VOICE_CALL_STATES.LISTENING]: "पंडितजी सुन रहे हैं — बोलिए",
+  [VOICE_CALL_STATES.THINKING]: "पंडितजी विचार कर रहे हैं...",
+  [VOICE_CALL_STATES.SPEAKING]: "पंडितजी बोल रहे हैं",
+  [VOICE_CALL_STATES.MUTED]: "माइक म्यूट है",
+  [VOICE_CALL_STATES.INTERRUPTED]: "आपकी बात सुनी जा रही है...",
+  [VOICE_CALL_STATES.RECONNECTING]: "नेटवर्क पुनः जुड़ रहा है...",
+  [VOICE_CALL_STATES.ENDED]: "कॉल समाप्त हुई",
+  [VOICE_CALL_STATES.ERROR]: "कनेक्शन में समस्या — पुनः प्रयास करें"
+};
+
+function formatTimer(totalSeconds) {
+  const mins = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+  const secs = String(totalSeconds % 60).padStart(2, "0");
+  return `${mins}:${secs}`;
+}
+
+export function PanditVoiceCall({ onClose, onSwitchToText, birthDetails, conversationId }) {
+  const [callState, setCallState] = useState(VOICE_CALL_STATES.CONNECTING);
+  const [voiceEngine, setVoiceEngine] = useState("loading");
+  const [kokoroProvider, setKokoroProvider] = useState("wasm");
   const [notice, setNotice] = useState("");
   const [messages, setMessages] = useState([]);
+  const [interimText, setInterimText] = useState("");
   const [muted, setMuted] = useState(false);
   const [sound, setSound] = useState(true);
   const [seconds, setSeconds] = useState(0);
+  const [micLevel, setMicLevel] = useState(0);
   const [typed, setTyped] = useState("");
   const [showKeyboard, setShowKeyboard] = useState(false);
-  const dialog = useRef(null);
-  const transcript = useRef(null);
-  const recognition = useRef(null);
-  const request = useRef(null);
-  const playback = useRef(null);
-  const nextTurn = useRef(null);
-  const handsFree = useRef(false);
-  const micMuted = useRef(false);
-  const soundEnabled = useRef(true);
-  const owner = useRef(auraChatStore.getCurrentUserUid());
-  const history = useRef(auraChatStore.getMessages("panditji").filter(message => !message.id?.startsWith("init_")).slice(-8));
-  const queue = useRef([]);
-  const worker = useRef(null);
-  const workerCalls = useRef(new Map());
-  const audioContext = useRef(null);
-  const kokoroReady = useRef(false);
-  const epoch = useRef(0);
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const [isMinimized, setIsMinimized] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [copiedTranscript, setCopiedTranscript] = useState(false);
 
-  useEffect(() => {
-    const element = dialog.current;
-    element.showModal();
-    const started = Date.now();
-    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 250);
-    return () => {
-      clearInterval(timer);
-      clearTimeout(nextTurn.current);
-      request.current?.abort();
-      stopRecognition();
-      stopPlayback();
-      worker.current?.terminate();
-      worker.current = null;
-      workerCalls.current.forEach(resolve => resolve(null));
-      workerCalls.current.clear();
-      void audioContext.current?.close().catch(() => {});
-      element.close();
-    };
+  const [audioOutputs, setAudioOutputs] = useState([]);
+  const [selectedSinkId, setSelectedSinkId] = useState("default");
+  const [showOutputMenu, setShowOutputMenu] = useState(false);
+  const [sinkSelectionSupported] = useState(() => supportsAudioOutputSelection());
+  const [sttSupported] = useState(() => supportsSpeechRecognition());
+
+  const dialogRef = useRef(null);
+  const transcriptRef = useRef(null);
+  const outputAudioRef = useRef(null);
+  const requestRef = useRef(null);
+  const playbackRef = useRef(null);
+  const queueRef = useRef([]);
+  const workerRef = useRef(null);
+  const workerCallsRef = useRef(new Map());
+  const audioContextRef = useRef(null);
+  const kokoroReadyRef = useRef(false);
+  const kokoroProviderRef = useRef("wasm");
+  const speechCtrlRef = useRef(null);
+  const vadMonitorRef = useRef(null);
+  const epochRef = useRef(0);
+  const callStateRef = useRef(VOICE_CALL_STATES.CONNECTING);
+  const micMutedRef = useRef(false);
+  const soundEnabledRef = useRef(true);
+  const secondsRef = useRef(0);
+  const callIdRef = useRef(`call_${Date.now()}`);
+  const callStartedIsoRef = useRef(new Date().toISOString());
+  const endedSavedRef = useRef(false);
+  const ownerRef = useRef(auraChatStore.getCurrentUserUid());
+  const messagesRef = useRef([]);
+  const historyRef = useRef(
+    auraChatStore
+      .getMessages("panditji")
+      .filter(message => !message.id?.startsWith("init_"))
+      .slice(-8)
+  );
+
+  const setStateSafe = useCallback((nextState) => {
+    callStateRef.current = nextState;
+    setCallState(nextState);
   }, []);
 
   useEffect(() => {
-    if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
-  }, [messages]);
+    messagesRef.current = messages;
+    if (transcriptRef.current) {
+      transcriptRef.current.scrollTop = transcriptRef.current.scrollHeight;
+    }
+  }, [messages, interimText]);
 
-  function stopRecognition() {
-    const instance = recognition.current;
-    if (!instance) return;
-    recognition.current = null;
-    instance.onstart = instance.onresult = instance.onerror = instance.onend = null;
-    instance.abort();
-  }
-
-  function stopPlayback() {
-    epoch.current++;
-    queue.current = [];
-    const active = playback.current;
-    playback.current = null;
+  const stopPlayback = useCallback(() => {
+    epochRef.current++;
+    queueRef.current = [];
+    const active = playbackRef.current;
+    playbackRef.current = null;
     if (active?.stop) {
-      try { active.stop(); } catch {}
+      try {
+        active.stop();
+      } catch {}
     }
-    window.speechSynthesis?.cancel();
-  }
-
-  function readyForNextTurn() {
-    setPhase("ready");
-    if (handsFree.current && !micMuted.current && SpeechRecognition) {
-      clearTimeout(nextTurn.current);
-      nextTurn.current = setTimeout(listen, 480);
+    if (outputAudioRef.current) {
+      try {
+        outputAudioRef.current.pause();
+        outputAudioRef.current.removeAttribute("src");
+      } catch {}
     }
-  }
+    if (typeof window !== "undefined") {
+      try {
+        window.speechSynthesis?.cancel();
+      } catch {}
+    }
+  }, []);
 
-  function askWorker(text) {
-    if (!worker.current) return Promise.resolve(null);
-    const id = crypto.randomUUID();
+  const persistSummaryOnce = useCallback(() => {
+    if (endedSavedRef.current) return;
+    endedSavedRef.current = true;
+    const finalSecs = secondsRef.current;
+    const msgs = messagesRef.current.filter(m => String(m?.text || "").trim().length > 0);
+    const engineLabel = kokoroReadyRef.current ? `kokoro_psi_${kokoroProviderRef.current}` : "browser_hindi_fallback";
+    if (msgs.length > 0 && ownerRef.current === auraChatStore.getCurrentUserUid() && conversationId === auraChatStore.getConversationId()) {
+      const existing = auraChatStore.getMessages("panditji");
+      const existingIds = new Set(existing.map(m => m.id));
+      const toAppend = msgs.filter(m => !existingIds.has(m.id));
+      if (toAppend.length > 0) {
+        auraChatStore.saveMessages([...existing, ...toAppend], "panditji", true);
+      }
+    }
+    if (msgs.length > 0 || finalSecs > 0) {
+      auraChatStore.saveSessionToHistory("panditji", null, conversationId, {
+        channel: "voice",
+        callDurationSec: finalSecs,
+        lastCallAt: new Date().toISOString(),
+        voiceEngine: engineLabel
+      });
+      void auraAiClient.saveVoiceCallSummary(conversationId, {
+        callId: callIdRef.current,
+        startedAt: callStartedIsoRef.current,
+        endedAt: new Date().toISOString(),
+        durationSec: finalSecs,
+        voiceEngine: engineLabel,
+        turnCount: msgs.filter(m => m.sender === "user").length,
+        messages: msgs
+      });
+    }
+  }, [conversationId]);
+
+  const cleanupAllResources = useCallback(() => {
+    persistSummaryOnce();
+    if (requestRef.current) {
+      try {
+        requestRef.current.abort();
+      } catch {}
+      requestRef.current = null;
+    }
+    stopPlayback();
+    speechCtrlRef.current?.stop();
+    speechCtrlRef.current = null;
+    vadMonitorRef.current?.stop();
+    vadMonitorRef.current = null;
+    if (workerRef.current) {
+      try {
+        workerRef.current.terminate();
+      } catch {}
+      workerRef.current = null;
+    }
+    workerCallsRef.current.forEach(resolve => resolve(null));
+    workerCallsRef.current.clear();
+    if (audioContextRef.current) {
+      void audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+    }
+  }, [persistSummaryOnce, stopPlayback]);
+
+  const askWorker = useCallback((text) => {
+    if (!workerRef.current) return Promise.resolve(null);
+    const id = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `wk_${Date.now()}_${Math.random()}`;
     return new Promise(resolve => {
       const timer = setTimeout(() => {
-        workerCalls.current.delete(id);
+        workerCallsRef.current.delete(id);
         resolve(null);
-      }, text ? 12_000 : 190_000);
-      workerCalls.current.set(id, data => { clearTimeout(timer); resolve(data); });
-      worker.current.postMessage({ id, text });
+      }, text ? 14_000 : 120_000);
+      workerCallsRef.current.set(id, data => {
+        clearTimeout(timer);
+        resolve(data);
+      });
+      workerRef.current.postMessage({ id, text, speed: 0.96 });
     });
-  }
+  }, []);
 
-  async function enableKokoro() {
-    if (worker.current || !window.AudioContext || !window.Worker) return;
-    const context = audioContext.current || new AudioContext();
-    audioContext.current = context;
-    void context.resume().catch(() => {});
-    setVoiceModel("loading");
-    try {
-      const engine = new Worker(new URL("../lib/kokoroHindi.worker.js", import.meta.url), { type: "module" });
-      worker.current = engine;
-      engine.onmessage = ({ data }) => {
-        const resolve = workerCalls.current.get(data.id);
-        workerCalls.current.delete(data.id);
-        resolve?.(data.error ? null : data);
-      };
-      engine.onerror = () => {
-        workerCalls.current.forEach(resolve => resolve(null));
-        workerCalls.current.clear();
-      };
-      const loaded = await askWorker();
-      if (worker.current !== engine) return;
-      kokoroReady.current = Boolean(loaded);
-      setVoiceModel(loaded ? "kokoro" : "failed");
-      if (!loaded) {
-        engine.terminate();
-        worker.current = null;
-        await context.close().catch(() => {});
-        audioContext.current = null;
-      }
-    } catch {
-      setVoiceModel("failed");
-      await context.close().catch(() => {});
-      audioContext.current = null;
-    }
-  }
-
-  async function playQueue() {
-    if (playback.current || !soundEnabled.current) return;
-    const next = queue.current.shift();
-    if (!next) {
-      if (!request.current) readyForNextTurn();
-      else setPhase("thinking");
+  const resumeListeningAfterTurn = useCallback(() => {
+    if (callStateRef.current === VOICE_CALL_STATES.ENDED) return;
+    if (micMutedRef.current) {
+      speechCtrlRef.current?.setPaused(true);
+      setStateSafe(VOICE_CALL_STATES.MUTED);
       return;
     }
-    const generation = epoch.current;
+    setStateSafe(VOICE_CALL_STATES.LISTENING);
+    speechCtrlRef.current?.setPaused(false);
+  }, [setStateSafe]);
+
+  const encodeWavBlob = useCallback((float32Samples, sampleRate = 24000) => {
+    const buffer = new ArrayBuffer(44 + float32Samples.length * 2);
+    const view = new DataView(buffer);
+    const writeStr = (offset, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+    };
+    writeStr(0, "RIFF");
+    view.setUint32(4, 36 + float32Samples.length * 2, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, "data");
+    view.setUint32(40, float32Samples.length * 2, true);
+    let offset = 44;
+    for (let i = 0; i < float32Samples.length; i++, offset += 2) {
+      const clamped = Math.max(-1, Math.min(1, float32Samples[i]));
+      view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+    }
+    return new Blob([view], { type: "audio/wav" });
+  }, []);
+
+  const playQueue = useCallback(async () => {
+    if (playbackRef.current || !soundEnabledRef.current) return;
+    const next = queueRef.current.shift();
+    if (!next) {
+      if (requestRef.current) {
+        setStateSafe(VOICE_CALL_STATES.THINKING);
+      } else {
+        resumeListeningAfterTurn();
+      }
+      return;
+    }
+
+    const generation = epochRef.current;
     const ticket = {};
-    playback.current = ticket;
+    playbackRef.current = ticket;
+
+    // Prevent AI from listening to its own loudspeaker output
+    speechCtrlRef.current?.setPaused(true);
+
     const done = () => {
-      if (epoch.current !== generation || playback.current !== ticket) return;
-      playback.current = null;
+      if (epochRef.current !== generation || playbackRef.current !== ticket) return;
+      playbackRef.current = null;
       void playQueue();
     };
-    const text = next.replace(/https?:\/\/\S+|[*#_`|]/g, " ").trim();
-    if (!text) { done(); return; }
 
-    if (kokoroReady.current && /[\u0900-\u097f]/.test(text)) {
-      const result = await askWorker(text);
-      if (epoch.current !== generation || playback.current !== ticket) return;
-      if (result?.samples?.length && audioContext.current?.state === "running") {
-        try {
-          const context = audioContext.current;
-          const buffer = context.createBuffer(1, result.samples.length, 24000);
-          buffer.copyToChannel(result.samples, 0);
-          const source = context.createBufferSource();
-          source.buffer = buffer;
-          source.connect(context.destination);
-          ticket.stop = () => source.stop();
-          source.onended = done;
-          source.start();
-          setPhase("speaking");
-          return;
-        } catch {}
-      }
-    }
-
-    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) { done(); return; }
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = /[\u0900-\u097f]/.test(text) ? "hi-IN" : "en-IN";
-    utterance.rate = 0.96;
-    utterance.voice = window.speechSynthesis.getVoices().find(voice => voice.lang.slice(0, 2) === utterance.lang.slice(0, 2)) || null;
-    utterance.onend = done;
-    utterance.onerror = () => {
-      if (epoch.current !== generation) return;
-      setNotice("आवाज़ नहीं चल पाई। जवाब नीचे पढ़ सकते हैं।");
+    const spokenText = sanitizeTextForSpeech(next);
+    if (!spokenText) {
       done();
-    };
-    setPhase("speaking");
-    window.speechSynthesis.speak(utterance);
-  }
-
-  async function submit(message) {
-    const question = message.trim().slice(0, 1000);
-    if (!question || request.current) return;
-    clearTimeout(nextTurn.current);
-    stopRecognition();
-    stopPlayback();
-    const controller = new AbortController();
-    request.current = controller;
-    const user = { id: crypto.randomUUID(), sender: "user", text: question, channel: "voice", timestamp: new Date().toISOString() };
-    const ai = { id: crypto.randomUUID(), sender: "ai", text: "", channel: "voice" };
-    setNotice("");
-    setTyped("");
-    setPhase("thinking");
-    setMessages(previous => [...previous, user, ai]);
-    let sentenceCount = 0;
-    const update = (text, finished = false) => {
-      if (controller.signal.aborted) return;
-      const visible = text.split(/\[AURA_KEYWORDS\]/i)[0];
-      setMessages(previous => previous.map(entry => entry.id === ai.id ? { ...ai, text: visible } : entry));
-      const sentences = speechSentences(visible, finished);
-      if (soundEnabled.current) queue.current.push(...sentences.slice(sentenceCount));
-      sentenceCount = Math.max(sentenceCount, sentences.length);
-      if (queue.current.length) void playQueue();
-    };
-    const result = await auraAiClient.sendMessageStream({
-      message: question, conversationId, mode: "panditji", birthDetails,
-      history: history.current.slice(-8),
-      panditPreferences: { responseStyle: "balanced", chartStyle: "auto" },
-      voiceCall: true, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(34_000)]),
-      onChunk: (_delta, text) => update(text)
-    });
-    if (controller.signal.aborted) return;
-    request.current = null;
-    if (!result?.text || result.isStaticFallback || result.aborted) {
-      stopPlayback();
-      handsFree.current = false;
-      setMessages(previous => previous.filter(entry => entry.id !== ai.id));
-      setPhase("ready");
-      setTyped(question);
-      setShowKeyboard(true);
-      setNotice("जवाब नहीं मिला। सवाल दोबारा भेजें।");
       return;
     }
-    const reply = { ...ai, text: result.text.split(/\[AURA_KEYWORDS\]/i)[0].trim(), timestamp: new Date().toISOString(), kundali: result.kundali || null };
-    history.current = [...history.current, user, reply].slice(-8);
-    if (owner.current === auraChatStore.getCurrentUserUid() && conversationId === auraChatStore.getConversationId()) {
-      for (const mode of ["panditji", "standard"]) {
-        const current = [...auraChatStore.getMessages(mode), user, reply];
-        auraChatStore.saveMessages(current, mode, true);
-        auraChatStore.saveSessionToHistory(mode, current, conversationId);
+
+    if (kokoroReadyRef.current) {
+      const result = await askWorker(spokenText);
+      if (epochRef.current !== generation || playbackRef.current !== ticket) return;
+      if (result?.samples?.length) {
+        const useElementSink = sinkSelectionSupported && selectedSinkId !== "default" && outputAudioRef.current;
+        if (!useElementSink && audioContextRef.current) {
+          try {
+            if (audioContextRef.current.state === "suspended") {
+              await audioContextRef.current.resume().catch(() => {});
+            }
+            if (audioContextRef.current.state === "running") {
+              const context = audioContextRef.current;
+              const buffer = context.createBuffer(1, result.samples.length, 24000);
+              buffer.copyToChannel(result.samples, 0);
+              const source = context.createBufferSource();
+              source.buffer = buffer;
+              source.connect(context.destination);
+              let completed = false;
+              const watchdog = setTimeout(() => {
+                if (!completed) {
+                  completed = true;
+                  done();
+                }
+              }, Math.max(2500, Math.round(buffer.duration * 1000) + 1800));
+              ticket.stop = () => {
+                completed = true;
+                clearTimeout(watchdog);
+                try {
+                  source.stop();
+                } catch {}
+              };
+              source.onended = () => {
+                if (!completed) {
+                  completed = true;
+                  clearTimeout(watchdog);
+                  done();
+                }
+              };
+              source.start();
+              setStateSafe(VOICE_CALL_STATES.SPEAKING);
+              return;
+            }
+          } catch {}
+        }
+
+        if (outputAudioRef.current) {
+          try {
+            const wavUrl = URL.createObjectURL(encodeWavBlob(result.samples, 24000));
+            const audioEl = outputAudioRef.current;
+            audioEl.src = wavUrl;
+            if (sinkSelectionSupported && selectedSinkId !== "default" && typeof audioEl.setSinkId === "function") {
+              await audioEl.setSinkId(selectedSinkId).catch(() => {});
+            }
+            let completed = false;
+            const estMs = Math.max(3500, Math.round((result.samples.length / 24000) * 1000) + 2000);
+            const watchdog = setTimeout(() => {
+              if (!completed) {
+                completed = true;
+                URL.revokeObjectURL(wavUrl);
+                done();
+              }
+            }, estMs);
+            ticket.stop = () => {
+              completed = true;
+              clearTimeout(watchdog);
+              audioEl.pause();
+              URL.revokeObjectURL(wavUrl);
+            };
+            audioEl.onended = () => {
+              if (!completed) {
+                completed = true;
+                clearTimeout(watchdog);
+                URL.revokeObjectURL(wavUrl);
+                done();
+              }
+            };
+            audioEl.onerror = () => {
+              if (!completed) {
+                completed = true;
+                clearTimeout(watchdog);
+                URL.revokeObjectURL(wavUrl);
+                done();
+              }
+            };
+            setStateSafe(VOICE_CALL_STATES.SPEAKING);
+            await audioEl.play();
+            return;
+          } catch {}
+        }
       }
     }
-    update(reply.text, true);
-    if (!playback.current && !queue.current.length) readyForNextTurn();
-  }
 
-  function listen() {
-    if (!SpeechRecognition || micMuted.current || recognition.current) return;
-    if (request.current) { request.current.abort(); request.current = null; }
-    clearTimeout(nextTurn.current);
+    if (typeof window === "undefined" || !window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+      done();
+      return;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(spokenText);
+    utterance.lang = /[\u0900-\u097f]/.test(spokenText) ? "hi-IN" : "en-IN";
+    utterance.rate = 0.94;
+    utterance.pitch = 0.95;
+    const voices = window.speechSynthesis.getVoices() || [];
+    utterance.voice =
+      voices.find(v => v.lang?.toLowerCase().startsWith("hi") && /male|hemant|prabhat|madhur|rishi|kalpana/i.test(v.name || "")) ||
+      voices.find(v => v.lang?.slice(0, 2) === utterance.lang.slice(0, 2)) ||
+      null;
+
+    let synthDone = false;
+    const wordCount = spokenText.split(/\s+/).filter(Boolean).length;
+    const keepAliveId = setInterval(() => {
+      try {
+        if (window.speechSynthesis?.paused) window.speechSynthesis.resume();
+      } catch {}
+    }, 3000);
+    const synthWatchdog = setTimeout(() => {
+      if (!synthDone) {
+        synthDone = true;
+        clearInterval(keepAliveId);
+        done();
+      }
+    }, Math.max(5000, wordCount * 950 + 2500));
+
+    ticket.stop = () => {
+      synthDone = true;
+      clearInterval(keepAliveId);
+      clearTimeout(synthWatchdog);
+      try {
+        window.speechSynthesis?.cancel();
+      } catch {}
+    };
+    utterance.onend = () => {
+      if (!synthDone) {
+        synthDone = true;
+        clearInterval(keepAliveId);
+        clearTimeout(synthWatchdog);
+        done();
+      }
+    };
+    utterance.onerror = () => {
+      if (!synthDone) {
+        synthDone = true;
+        clearInterval(keepAliveId);
+        clearTimeout(synthWatchdog);
+        if (epochRef.current === generation) done();
+      }
+    };
+    setStateSafe(VOICE_CALL_STATES.SPEAKING);
+    window.speechSynthesis.speak(utterance);
+  }, [askWorker, encodeWavBlob, resumeListeningAfterTurn, selectedSinkId, setStateSafe, sinkSelectionSupported]);
+
+  const handleUserInterruption = useCallback(() => {
+    if (callStateRef.current !== VOICE_CALL_STATES.SPEAKING && callStateRef.current !== VOICE_CALL_STATES.THINKING) {
+      return;
+    }
+    setStateSafe(VOICE_CALL_STATES.INTERRUPTED);
+    if (requestRef.current) {
+      try {
+        requestRef.current.abort();
+      } catch {}
+      requestRef.current = null;
+    }
     stopPlayback();
-    const instance = new SpeechRecognition();
-    recognition.current = instance;
-    instance.lang = "hi-IN";
-    instance.onstart = () => { setNotice(""); setPhase("listening"); };
-    instance.onresult = event => {
-      const words = event.results[event.resultIndex]?.[0]?.transcript;
-      if (words?.trim()) void submit(words);
+    setTimeout(() => {
+      if (callStateRef.current === VOICE_CALL_STATES.INTERRUPTED) {
+        resumeListeningAfterTurn();
+      }
+    }, 180);
+  }, [resumeListeningAfterTurn, setStateSafe, stopPlayback]);
+
+  const submitQuestion = useCallback(async (rawQuestion) => {
+    const question = String(rawQuestion || "").trim().slice(0, 1000);
+    if (!question) return;
+
+    if (requestRef.current) {
+      try {
+        requestRef.current.abort();
+      } catch {}
+      requestRef.current = null;
+    }
+    stopPlayback();
+    speechCtrlRef.current?.setPaused(true);
+
+    const controller = new AbortController();
+    requestRef.current = controller;
+    const userMsg = {
+      id: `v_u_${Date.now()}`,
+      sender: "user",
+      text: question,
+      channel: "voice",
+      timestamp: new Date().toISOString()
     };
-    instance.onerror = event => {
-      handsFree.current = false;
-      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-        setNotice("माइक की अनुमति दें या सवाल लिखें।");
-        setShowKeyboard(true);
-      } else {
-        setNotice("आवाज़ नहीं मिली। माइक दबाकर फिर बोलें।");
+    const aiMsg = {
+      id: `v_a_${Date.now()}`,
+      sender: "ai",
+      text: "",
+      channel: "voice",
+      timestamp: new Date().toISOString()
+    };
+
+    setNotice("");
+    setTyped("");
+    setInterimText("");
+    setStateSafe(VOICE_CALL_STATES.THINKING);
+    setMessages(prev => [...prev, userMsg, aiMsg]);
+
+    let sentenceCount = 0;
+    const updateStreamingReply = (fullText, finished = false) => {
+      if (controller.signal.aborted) return;
+      const rawVisible = String(fullText || "").split(/\[AURA_KEYWORDS\]/i)[0];
+      const visible = sanitizeTextForSpeech(rawVisible) || rawVisible.trim();
+      setMessages(prev => prev.map(entry => (entry.id === aiMsg.id ? { ...aiMsg, text: visible } : entry)));
+      const sentences = speechSentences(visible, finished);
+      if (soundEnabledRef.current && sentences.length > sentenceCount) {
+        queueRef.current.push(...sentences.slice(sentenceCount));
+        sentenceCount = sentences.length;
+        if (queueRef.current.length && !playbackRef.current) {
+          void playQueue();
+        }
       }
     };
-    instance.onend = () => {
-      if (recognition.current !== instance) return;
-      recognition.current = null;
-      setPhase("ready");
-    };
-    try { instance.start(); }
-    catch {
-      recognition.current = null;
-      setPhase("ready");
-      setNotice("माइक शुरू नहीं हुआ। फिर कोशिश करें।");
-    }
-  }
 
-  function toggleMic() {
-    micMuted.current = !micMuted.current;
-    setMuted(micMuted.current);
-    if (micMuted.current) {
-      clearTimeout(nextTurn.current);
-      stopRecognition();
-      if (phase === "listening") setPhase("ready");
-    }
-  }
+    const result = await auraAiClient.sendMessageStream({
+      message: question,
+      conversationId,
+      mode: "panditji",
+      birthDetails,
+      history: historyRef.current.slice(-8),
+      panditPreferences: { responseStyle: "balanced", chartStyle: "auto" },
+      voiceCall: true,
+      signal: typeof AbortSignal?.any === "function"
+        ? AbortSignal.any([controller.signal, AbortSignal.timeout(26_000)])
+        : controller.signal,
+      onChunk: (_delta, text) => updateStreamingReply(text, false)
+    });
 
-  function toggleSound() {
-    soundEnabled.current = !soundEnabled.current;
-    setSound(soundEnabled.current);
-    if (!soundEnabled.current) {
+    if (controller.signal.aborted) return;
+    requestRef.current = null;
+
+    if (!result?.text || result.isStaticFallback || result.aborted) {
       stopPlayback();
-      if (request.current) setPhase("thinking");
-      else readyForNextTurn();
+      setMessages(prev => prev.filter(entry => entry.id !== aiMsg.id));
+      setNotice("नेटवर्क अस्थायी रूप से धीमा है — कृपया दोबारा बोलें या लिखें।");
+      setShowKeyboard(true);
+      resumeListeningAfterTurn();
+      return;
     }
-  }
 
-  const status = {
-    ready: muted ? "माइक बंद है" : SpeechRecognition ? "बात शुरू करने के लिए माइक दबाएँ" : "इस ब्राउज़र में माइक से सवाल उपलब्ध नहीं है",
-    listening: "सुन रहे हैं…",
-    thinking: "उत्तर तैयार हो रहा है…",
-    speaking: "पंडितजी बोल रहे हैं…"
-  }[phase];
-  const elapsed = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, "0")).join(":");
+    const cleanFinalText = sanitizeTextForSpeech(result.text) || result.text.split(/\[AURA_KEYWORDS\]/i)[0].trim();
+    const replyMsg = {
+      ...aiMsg,
+      text: cleanFinalText,
+      timestamp: new Date().toISOString(),
+      kundali: result.kundali || null
+    };
+    setMessages(prev => prev.map(entry => (entry.id === aiMsg.id ? replyMsg : entry)));
+    historyRef.current = [...historyRef.current, userMsg, replyMsg].slice(-8);
+
+    if (ownerRef.current === auraChatStore.getCurrentUserUid() && conversationId === auraChatStore.getConversationId()) {
+      const merged = [...auraChatStore.getMessages("panditji"), userMsg, replyMsg];
+      auraChatStore.saveMessages(merged, "panditji", true);
+      auraChatStore.saveSessionToHistory("panditji", merged, conversationId, {
+        channel: "voice",
+        callDurationSec: secondsRef.current,
+        lastCallAt: new Date().toISOString()
+      });
+    }
+
+    updateStreamingReply(replyMsg.text, true);
+    if (!playbackRef.current && !queueRef.current.length) {
+      resumeListeningAfterTurn();
+    }
+  }, [birthDetails, conversationId, playQueue, resumeListeningAfterTurn, setStateSafe, stopPlayback]);
+
+  // Ensure <dialog> re-opens cleanly whenever restoring from minimized pill
+  useEffect(() => {
+    if (isMinimized) return;
+    const element = dialogRef.current;
+    if (element && typeof element.showModal === "function" && !element.open) {
+      try {
+        element.showModal();
+      } catch {}
+    }
+  }, [isMinimized]);
+
+  const submitQuestionRef = useRef(submitQuestion);
+  submitQuestionRef.current = submitQuestion;
+  const handleUserInterruptionRef = useRef(handleUserInterruption);
+  handleUserInterruptionRef.current = handleUserInterruption;
+  const resumeListeningAfterTurnRef = useRef(resumeListeningAfterTurn);
+  resumeListeningAfterTurnRef.current = resumeListeningAfterTurn;
+  const cleanupAllResourcesRef = useRef(cleanupAllResources);
+  cleanupAllResourcesRef.current = cleanupAllResources;
+
+  // Lifecycle: auto-connect Kokoro Psi + hardware mic + continuous STT immediately on mount
+  useEffect(() => {
+    const element = dialogRef.current;
+    if (element && typeof element.showModal === "function" && !element.open) {
+      try {
+        element.showModal();
+      } catch {}
+    }
+
+    const startedAtMs = Date.now();
+    const timerId = setInterval(() => {
+      const nextSecs = Math.floor((Date.now() - startedAtMs) / 1000);
+      secondsRef.current = nextSecs;
+      setSeconds(nextSecs);
+    }, 500);
+
+    const onOnline = () => {
+      setNotice("");
+      resumeListeningAfterTurnRef.current();
+    };
+    const onOffline = () => {
+      setStateSafe(VOICE_CALL_STATES.RECONNECTING);
+      setNotice("इंटरनेट कनेक्शन बाधित हुआ — पुनः जुड़ने की प्रतीक्षा है...");
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+
+    const onDeviceChange = async () => {
+      const outputs = await listAudioOutputDevices();
+      setAudioOutputs(outputs);
+    };
+    navigator.mediaDevices?.addEventListener?.("devicechange", onDeviceChange);
+
+    // 1. Load Kokoro Psi (hm_psi) worker unless low-memory mobile device
+    const loadKokoroPsi = async () => {
+      if (isLowMemoryDevice() || typeof window === "undefined" || !window.Worker || !window.AudioContext) {
+        setVoiceEngine("browser");
+        return;
+      }
+      try {
+        const ctx = audioContextRef.current || new (window.AudioContext || window.webkitAudioContext)();
+        audioContextRef.current = ctx;
+        void ctx.resume().catch(() => {});
+        const engine = new Worker(new URL("../lib/kokoroHindi.worker.js", import.meta.url), { type: "module" });
+        workerRef.current = engine;
+        engine.onmessage = ({ data }) => {
+          const resolve = workerCallsRef.current.get(data.id);
+          workerCallsRef.current.delete(data.id);
+          resolve?.(data.error ? null : data);
+        };
+        engine.onerror = () => {
+          workerCallsRef.current.forEach(resolve => resolve(null));
+          workerCallsRef.current.clear();
+        };
+        const loaded = await askWorker("");
+        if (workerRef.current !== engine) return;
+        if (loaded) {
+          kokoroReadyRef.current = true;
+          const provider = loaded.provider || "wasm";
+          kokoroProviderRef.current = provider;
+          setKokoroProvider(provider);
+          setVoiceEngine("kokoro_psi");
+        } else {
+          kokoroReadyRef.current = false;
+          setVoiceEngine("browser");
+          engine.terminate();
+          workerRef.current = null;
+        }
+      } catch {
+        setVoiceEngine("browser");
+      }
+    };
+    void loadKokoroPsi();
+
+    // 2. Start VAD + Microphone + Continuous Hands-Free STT
+    let mounted = true;
+    const initCallAudio = async () => {
+      const vad = new VoiceVadMonitor({
+        onLevel: level => {
+          if (mounted) setMicLevel(level);
+        },
+        onSpeechStart: rms => {
+          if (!mounted) return;
+          if ((callStateRef.current === VOICE_CALL_STATES.SPEAKING || callStateRef.current === VOICE_CALL_STATES.THINKING) && rms >= 0.11) {
+            handleUserInterruptionRef.current();
+          }
+        }
+      });
+      vadMonitorRef.current = vad;
+      const micRes = await vad.start();
+      if (!mounted) {
+        vad.stop();
+        return;
+      }
+
+      if (supportsAudioOutputSelection()) {
+        const list = await listAudioOutputDevices();
+        if (mounted) setAudioOutputs(list);
+      }
+
+      if (!micRes.ok && micRes.reason !== "unsupported") {
+        setNotice("माइक्रोफ़ोन अनुमति नहीं मिली — आप नीचे लिखकर भी पंडितजी से बात कर सकते हैं।");
+        setShowKeyboard(true);
+      }
+
+      const speechCtrl = new ContinuousSpeechController({
+        lang: "hi-IN",
+        pauseCommitMs: 880,
+        onInterim: text => {
+          if (mounted) setInterimText(text);
+        },
+        onFinal: text => {
+          if (!mounted) return;
+          void submitQuestionRef.current(text);
+        },
+        onError: code => {
+          if (!mounted) return;
+          if (code === "not-allowed" || code === "service-not-allowed") {
+            setNotice("माइक्रोफ़ोन ब्लॉक है। कृपया ब्राउज़र सेटिंग से अनुमति दें या नीचे टाइप करें।");
+            setShowKeyboard(true);
+            setStateSafe(VOICE_CALL_STATES.ERROR);
+          } else if (code === "network") {
+            setStateSafe(VOICE_CALL_STATES.RECONNECTING);
+          }
+        },
+        onStateChange: next => {
+          if (mounted && next === "listening" && !micMutedRef.current && !requestRef.current && !playbackRef.current) {
+            setStateSafe(VOICE_CALL_STATES.LISTENING);
+          }
+        }
+      });
+      speechCtrlRef.current = speechCtrl;
+
+      if (speechCtrl.isSupported()) {
+        speechCtrl.start();
+        setStateSafe(VOICE_CALL_STATES.LISTENING);
+      } else {
+        setNotice("इस ब्राउज़र में लाइव वॉइस पहचान उपलब्ध नहीं है। कृपया नीचे अपना प्रश्न लिखें, पंडितजी आवाज़ में उत्तर देंगे।");
+        setShowKeyboard(true);
+        setStateSafe(VOICE_CALL_STATES.LISTENING);
+      }
+    };
+
+    const connectTimer = setTimeout(() => {
+      if (mounted) void initCallAudio();
+    }, 320);
+
+    return () => {
+      mounted = false;
+      clearTimeout(connectTimer);
+      clearInterval(timerId);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      navigator.mediaDevices?.removeEventListener?.("devicechange", onDeviceChange);
+      cleanupAllResourcesRef.current();
+      if (element && typeof element.close === "function" && element.open) {
+        try {
+          element.close();
+        } catch {}
+      }
+    };
+  }, [askWorker, setStateSafe]);
+
+  const toggleMute = () => {
+    const nextMuted = !micMutedRef.current;
+    micMutedRef.current = nextMuted;
+    setMuted(nextMuted);
+    vadMonitorRef.current?.setMuted(nextMuted);
+    if (nextMuted) {
+      speechCtrlRef.current?.setPaused(true);
+      setInterimText("");
+      setStateSafe(VOICE_CALL_STATES.MUTED);
+    } else {
+      resumeListeningAfterTurn();
+    }
+  };
+
+  const toggleSpeaker = () => {
+    const nextSound = !soundEnabledRef.current;
+    soundEnabledRef.current = nextSound;
+    setSound(nextSound);
+    if (!nextSound) {
+      stopPlayback();
+      if (!micMutedRef.current) resumeListeningAfterTurn();
+    }
+  };
+
+  const handleSelectAudioOutput = async (deviceId) => {
+    setSelectedSinkId(deviceId);
+    setShowOutputMenu(false);
+    if (outputAudioRef.current && typeof outputAudioRef.current.setSinkId === "function") {
+      try {
+        await outputAudioRef.current.setSinkId(deviceId);
+      } catch {
+        setNotice("ऑडियो डिवाइस ब्राउज़र द्वारा बदला नहीं जा सका; सिस्टम सेटिंग से चुनें।");
+      }
+    }
+  };
+
+  const handleCopyTranscript = async () => {
+    if (!messages.length) return;
+    const text = messages
+      .map(m => `${m.sender === "user" ? "आप" : "पंडितजी"}: ${m.text}`)
+      .join("\n\n");
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopiedTranscript(true);
+      setTimeout(() => setCopiedTranscript(false), 1800);
+    } catch {}
+  };
+
+  const handleEndCall = () => {
+    setStateSafe(VOICE_CALL_STATES.ENDED);
+    cleanupAllResources();
+    onClose?.();
+  };
+
+  const handleSwitchToTextChat = () => {
+    setStateSafe(VOICE_CALL_STATES.ENDED);
+    cleanupAllResources();
+    if (typeof onSwitchToText === "function") {
+      onSwitchToText();
+    } else {
+      onClose?.();
+    }
+  };
+
+  const activeWaveformHeight = (barIndex) => {
+    if (callState === VOICE_CALL_STATES.MUTED || callState === VOICE_CALL_STATES.ENDED) return 6;
+    if (callState === VOICE_CALL_STATES.SPEAKING) {
+      return 12 + ((barIndex * 7 + (seconds % 3) * 5) % 20);
+    }
+    if (callState === VOICE_CALL_STATES.LISTENING) {
+      const base = Math.max(7, Math.round(micLevel * 28));
+      return Math.min(30, base + (barIndex % 3) * 4);
+    }
+    return 8 + (barIndex % 2) * 3;
+  };
+
+  const isBluetoothActive = audioOutputs.some(d => d.deviceId === selectedSinkId && d.isBluetooth);
+  const voiceBadgeText = voiceEngine === "kokoro_psi"
+    ? `Kokoro Psi · hm_psi (${kokoroProvider.toUpperCase()})`
+    : voiceEngine === "loading"
+      ? "Kokoro Psi लोड हो रहा है..."
+      : "Browser Hindi Voice Fallback";
+
+  if (isMinimized) {
+    return (
+      <div className="pandit-call-minimized" role="region" aria-label="सक्रिय पंडितजी कॉल">
+        <button
+          type="button"
+          className="pandit-call-min-expand"
+          onClick={() => setIsMinimized(false)}
+          aria-label="कॉल स्क्रीन बड़ी करें"
+        >
+          <span className="pandit-call-live-dot" aria-hidden="true" />
+          <Phone size={14} aria-hidden="true" />
+          <span className="pandit-call-min-title">AI पंडितजी · {formatTimer(seconds)}</span>
+          <Maximize2 size={13} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="pandit-call-min-mute"
+          onClick={toggleMute}
+          aria-pressed={muted}
+          aria-label={muted ? "माइक चालू करें" : "माइक बंद करें"}
+        >
+          {muted ? <MicOff size={14} /> : <Mic size={14} />}
+        </button>
+        <button
+          type="button"
+          className="pandit-call-min-end"
+          onClick={handleEndCall}
+          aria-label="कॉल समाप्त करें"
+        >
+          <PhoneOff size={14} />
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <dialog ref={dialog} className="pandit-call" aria-labelledby="pandit-call-title" onKeyDown={event => { if (event.key === "Escape") event.stopPropagation(); }} onCancel={event => {
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    }}>
-      <div className="pandit-call-top"><span>AURA RUDRAKSHA</span><time aria-label="बातचीत की अवधि">{elapsed}</time></div>
+    <dialog
+      className={`pandit-call ${isExpanded ? "pandit-call-expanded" : ""}`}
+      ref={dialogRef}
+      aria-labelledby="pandit-call-title"
+      onCancel={e => {
+        e.preventDefault();
+        handleEndCall();
+      }}
+    >
+      <audio ref={outputAudioRef} hidden />
+
+      {/* Top Call Bar: Status Pill + Live Timer + Minimize/Expand */}
+      <div className="pandit-call-top">
+        <div className="pandit-call-conn">
+          <span
+            className={`pandit-call-live-dot ${callState === VOICE_CALL_STATES.RECONNECTING ? "is-warn" : ""}`}
+            aria-hidden="true"
+          />
+          <span>
+            {callState === VOICE_CALL_STATES.CONNECTING
+              ? "कनेक्ट हो रहा है"
+              : callState === VOICE_CALL_STATES.RECONNECTING
+                ? "रीकनेक्टिंग"
+                : "लाइव कॉल"}
+          </span>
+        </div>
+
+        <time dateTime={`PT${seconds}S`} aria-label="कॉल अवधि">
+          {formatTimer(seconds)}
+        </time>
+
+        <div className="pandit-call-win-btns">
+          <button
+            type="button"
+            className="pandit-call-icon-sm"
+            onClick={() => setIsExpanded(prev => !prev)}
+            title={isExpanded ? "सामान्य आकार" : "बड़ा करें"}
+            aria-label={isExpanded ? "कॉल स्क्रीन छोटी करें" : "कॉल स्क्रीन बड़ी करें"}
+          >
+            <Maximize2 size={13} />
+          </button>
+          <button
+            type="button"
+            className="pandit-call-icon-sm"
+            onClick={() => setIsMinimized(true)}
+            title="कॉल मिनिमाइज़ करें"
+            aria-label="कॉल मिनिमाइज़ करें"
+          >
+            <Minimize2 size={13} />
+          </button>
+        </div>
+      </div>
+
+      {/* Panditji Identity & Animated Ring */}
       <div className="pandit-call-identity">
-        <div className="pandit-call-avatar" data-phase={phase} aria-hidden="true">ॐ</div>
+        <div className="pandit-call-avatar-ring" data-phase={callState.toLowerCase()}>
+          <div className="pandit-call-avatar" aria-hidden="true">
+            <PanditjiPortraitSVG className="pandit-call-portrait" size={76} />
+          </div>
+        </div>
         <h2 id="pandit-call-title">AI पंडितजी</h2>
-        <span>वैदिक परामर्श · AI की आवाज़</span>
+        <span className="pandit-call-subtitle">वैदिक ज्योतिष, कुंडली व रुद्राक्ष परामर्श</span>
+        <div className="pandit-call-engine-badge" data-engine={voiceEngine}>
+          <span>{voiceBadgeText}</span>
+        </div>
       </div>
-      <button type="button" className="pandit-call-voice" disabled={voiceModel === "loading"} onClick={() => {
-        if (voiceModel !== "kokoro") { void enableKokoro(); return; }
-        kokoroReady.current = false;
-        worker.current?.terminate();
-        worker.current = null;
-        workerCalls.current.forEach(resolve => resolve(null));
-        workerCalls.current.clear();
-        setVoiceModel("browser");
-      }}>
-        {{ browser: "Kokoro हिंदी आवाज़ · 92 MB मॉडल", loading: "हिंदी आवाज़ लोड हो रही है…", kokoro: "Kokoro चालू · ब्राउज़र आवाज़ चुनें", failed: "Kokoro फिर लोड करें" }[voiceModel]}
-      </button>
-      <p className="pandit-call-status" role="status">{notice || status}</p>
-      <div className="pandit-call-conversation" ref={transcript} aria-label="बातचीत">
-        {messages.length === 0 && <p>नमस्ते। आप अपना सवाल पूछ सकते हैं। सवाल और जवाब लिखित चैट में सहेजे जाते हैं।{birthDetails ? " आपके जन्म विवरण परामर्श में उपलब्ध हैं।" : ""}</p>}
-        {messages.map((entry, index) => <p key={index} data-sender={entry.sender}><strong>{entry.sender === "user" ? "आप" : "पंडितजी"}</strong>{entry.text}</p>)}
+
+      {/* Live Status & Audio Waveform */}
+      <div className="pandit-call-status-block">
+        <p className="pandit-call-status" role="status" aria-live="polite">
+          {callState === VOICE_CALL_STATES.RECONNECTING && <WifiOff size={13} className="inline mr-1" />}
+          {STATE_STATUS_LABELS[callState] || STATE_STATUS_LABELS[VOICE_CALL_STATES.LISTENING]}
+        </p>
+        <div className={`pandit-call-waveform is-${callState.toLowerCase()}`} aria-hidden="true">
+          {[0, 1, 2, 3, 4, 5, 6].map(idx => (
+            <span
+              key={idx}
+              className="pandit-call-wave-bar"
+              style={{ height: `${activeWaveformHeight(idx)}px` }}
+            />
+          ))}
+        </div>
       </div>
-      {(showKeyboard || !SpeechRecognition) && <form className="pandit-call-form" onSubmit={event => {
-        event.preventDefault();
-        handsFree.current = false;
-        void submit(typed);
-      }}>
-        <input aria-label="सवाल लिखें" placeholder="अपना सवाल लिखें…" value={typed} onChange={event => setTyped(event.target.value)} maxLength={1000} />
-        <button type="submit" aria-label="सवाल भेजें" disabled={!typed.trim() || phase === "thinking"}><Send size={18} /></button>
-      </form>}
+
+      {/* Optional Notice (e.g. network or mic fallback) */}
+      {notice && (
+        <div className="pandit-call-notice" role="alert">
+          {notice}
+        </div>
+      )}
+
+      {/* Live Transcript */}
+      <div className="pandit-call-transcript-wrap">
+        {messages.length > 0 && (
+          <div className="pandit-call-transcript-head">
+            <span>लाइव संवाद ट्रांसक्रिप्ट</span>
+            <button
+              type="button"
+              className="pandit-call-copy-btn"
+              onClick={handleCopyTranscript}
+              aria-label="ट्रांसक्रिप्ट कॉपी करें"
+            >
+              <Copy size={11} />
+              <span>{copiedTranscript ? "कॉपी हुआ" : "कॉपी"}</span>
+            </button>
+          </div>
+        )}
+        <div className="pandit-call-conversation" ref={transcriptRef}>
+          {messages.length === 0 && !interimText && (
+            <p className="pandit-call-empty-hint">
+              आप सहज हिंदी या हिंग्लिश में पूछ सकते हैं — जैसे कुंडली, रुद्राक्ष, आज का पंचांग या अपने ऑर्डर की स्थिति।
+            </p>
+          )}
+          {messages.map(msg => (
+            <div key={msg.id} className="pandit-call-bubble" data-sender={msg.sender}>
+              <strong>{msg.sender === "user" ? "आप" : "AI पंडितजी"}</strong>
+              {msg.text ? (
+                <p className="pandit-call-msg-text">{msg.text}</p>
+              ) : (
+                <span>सुन रहे हैं व उत्तर तैयार हो रहा है...</span>
+              )}
+            </div>
+          ))}
+          {interimText && (
+            <div className="pandit-call-bubble is-interim" data-sender="user">
+              <strong>आप (बोल रहे हैं...)</strong>
+              <span>{interimText}</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Audio Output Selection Drawer when Supported */}
+      {showOutputMenu && (
+        <div className="pandit-call-output-menu" role="region" aria-label="ऑडियो आउटपुट विकल्प">
+          {sinkSelectionSupported && audioOutputs.length > 0 ? (
+            audioOutputs.map(dev => (
+              <button
+                key={dev.deviceId}
+                type="button"
+                className={`pandit-call-output-opt ${dev.deviceId === selectedSinkId ? "is-selected" : ""}`}
+                onClick={() => void handleSelectAudioOutput(dev.deviceId)}
+              >
+                {dev.isBluetooth ? <Bluetooth size={13} /> : <Headphones size={13} />}
+                <span>{dev.label}</span>
+              </button>
+            ))
+          ) : (
+            <p className="pandit-call-output-note">
+              ब्राउज़र में ऑडियो आउटपुट (स्पीकर / ब्लूटूथ / इयरपीस) सीधे आपके फ़ोन या कंप्यूटर की OS सेटिंग से नियंत्रित होता है।
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Primary Smartphone Call Controls */}
       <div className="pandit-call-controls">
-        <button type="button" onClick={toggleSound} aria-pressed={!sound}>{sound ? <Volume2 /> : <VolumeX />}<span>{sound ? "आवाज़" : "आवाज़ बंद"}</span></button>
-        <button type="button" className="pandit-call-end" onClick={onClose} aria-label="बातचीत समाप्त करें"><PhoneOff /><span>समाप्त</span></button>
-        <button type="button" onClick={toggleMic} aria-pressed={muted}>{muted ? <MicOff /> : <Mic />}<span>{muted ? "अनम्यूट" : "म्यूट"}</span></button>
+        <button
+          type="button"
+          onClick={toggleMute}
+          aria-pressed={muted}
+          aria-label={muted ? "माइक अनम्यूट करें" : "माइक म्यूट करें"}
+        >
+          {muted ? <MicOff size={19} aria-hidden="true" /> : <Mic size={19} aria-hidden="true" />}
+          <span>{muted ? "अनम्यूट" : "म्यूट"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleSpeaker}
+          aria-pressed={!sound}
+          aria-label={sound ? "आवाज़ बंद करें" : "आवाज़ चालू करें"}
+        >
+          {sound ? <Volume2 size={19} aria-hidden="true" /> : <VolumeX size={19} aria-hidden="true" />}
+          <span>{sound ? "आवाज़" : "मूक"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowOutputMenu(prev => !prev)}
+          aria-expanded={showOutputMenu}
+          aria-label="ऑडियो आउटपुट डिवाइस चुनें"
+        >
+          {isBluetoothActive ? <Bluetooth size={18} aria-hidden="true" /> : <Speaker size={18} aria-hidden="true" />}
+          <span>{isBluetoothActive ? "ब्लूटूथ" : "आउटपुट"}</span>
+        </button>
+
+        <button
+          type="button"
+          className="pandit-call-end"
+          onClick={handleEndCall}
+          aria-label="कॉल काटें"
+        >
+          <PhoneOff size={20} aria-hidden="true" />
+          <span>काटें</span>
+        </button>
       </div>
+
+      {/* Compact Secondary Utility Bar */}
       <div className="pandit-call-actions">
-        <button type="button" className="pandit-call-talk" disabled={!SpeechRecognition || muted} onClick={() => {
-          if (phase === "listening") { recognition.current?.stop(); return; }
-          handsFree.current = true;
-          listen();
-        }}><Mic size={16} />{phase === "listening" ? "बोलना पूरा हुआ" : (phase === "speaking" || phase === "thinking") ? "बीच में बोलें" : "बात शुरू करें"}</button>
-        {SpeechRecognition && <button type="button" className="pandit-call-keyboard" aria-label="सवाल लिखने का विकल्प" aria-expanded={showKeyboard} onClick={() => setShowKeyboard(value => !value)}><Keyboard size={19} /></button>}
+        <button
+          type="button"
+          onClick={() => setShowKeyboard(prev => !prev)}
+          aria-pressed={showKeyboard}
+        >
+          <Keyboard size={14} aria-hidden="true" />
+          <span>{showKeyboard ? "कीबोर्ड छुपाएं" : sttSupported ? "टाइप करें" : "लिखकर पूछें"}</span>
+        </button>
+        <button type="button" onClick={handleSwitchToTextChat}>
+          <MessageSquare size={14} aria-hidden="true" />
+          <span>टेक्स्ट चैट पर जाएं</span>
+        </button>
       </div>
+
+      {/* Optional Text Input for Noisy Environments or Unsupported Browsers */}
+      {showKeyboard && (
+        <form
+          className="pandit-call-form"
+          onSubmit={e => {
+            e.preventDefault();
+            void submitQuestion(typed);
+          }}
+        >
+          <input
+            type="text"
+            value={typed}
+            onChange={e => setTyped(e.target.value)}
+            placeholder="अपना प्रश्न लिखें..."
+            aria-label="पंडितजी से पूछने के लिए प्रश्न लिखें"
+            maxLength={1000}
+          />
+          <button type="submit" disabled={!typed.trim()} aria-label="भेजें">
+            <Send size={15} />
+          </button>
+        </form>
+      )}
     </dialog>
   );
 }

@@ -543,7 +543,7 @@ export const auraChatStore = {
   },
 
   // Automatically save current chat conversation to user's saved session history
-  saveSessionToHistory(mode = "standard", overrideMsgs = null, overrideConvId = null) {
+  saveSessionToHistory(mode = "standard", overrideMsgs = null, overrideConvId = null, extraMeta = {}) {
     try {
       const uid = this.getCurrentUserUid();
       const convId = overrideConvId || this.getConversationId();
@@ -576,17 +576,29 @@ export const auraChatStore = {
       }
 
       const activeBirth = this.getVerifiedBirthDetails();
+      const existingIndex = list.findIndex((s) => s.id === convId);
+      const prevEntry = existingIndex >= 0 ? list[existingIndex] : {};
+      const isVoiceSession = Boolean(
+        extraMeta?.channel === "voice" ||
+        Number(extraMeta?.callDurationSec || 0) > 0 ||
+        currentMsgs.some((m) => m?.channel === "voice") ||
+        prevEntry?.channel === "voice"
+      );
       const sessionData = {
+        ...prevEntry,
         id: convId,
         title,
         timestamp: new Date().toISOString(),
         messageCount: currentMsgs.length,
         messages: currentMsgs,
         birthDetails: activeBirth,
-        mode
+        mode,
+        channel: isVoiceSession ? "voice" : "text",
+        callDurationSec: Number(extraMeta?.callDurationSec || prevEntry?.callDurationSec || 0),
+        lastCallAt: extraMeta?.lastCallAt || prevEntry?.lastCallAt || (isVoiceSession ? new Date().toISOString() : ""),
+        voiceEngine: extraMeta?.voiceEngine || prevEntry?.voiceEngine || ""
       };
 
-      const existingIndex = list.findIndex((s) => s.id === convId);
       if (existingIndex >= 0) {
         list[existingIndex] = sessionData;
       } else {

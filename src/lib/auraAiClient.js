@@ -319,14 +319,60 @@ export const auraAiClient = {
 
   // Send chat message to Aura AI (Streaming SSE enabled)
   async getVoiceHistory(signal) {
-    const token = await authClient.getToken();
-    if (!token) return [];
-    const result = await fetch(`${API_BASE}/conversations?channel=voice`, {
-      headers: { Authorization: `Bearer ${token}` }, signal
-    });
-    if (!result.ok) return [];
-    const payload = await result.json();
-    return Array.isArray(payload.data) ? payload.data : [];
+    try {
+      const token = await authClient.getToken();
+      const guestSessionId = auraChatStore.getGuestSessionId();
+      if (!token && !guestSessionId) return [];
+      const result = await fetch(`${API_BASE}/conversations?channel=voice&guestSessionId=${encodeURIComponent(guestSessionId || "")}`, {
+        headers: {
+          ...(guestSessionId ? { "X-Guest-Session-ID": guestSessionId } : {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        signal
+      });
+      if (!result.ok) return [];
+      const payload = await result.json();
+      return Array.isArray(payload.data) ? payload.data : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async saveVoiceCallSummary(conversationId, summary = {}) {
+    try {
+      if (!conversationId) return { success: false };
+      const token = await authClient.getToken();
+      const guestSessionId = auraChatStore.getGuestSessionId();
+      const res = await fetch(`${API_BASE}/conversations/${encodeURIComponent(conversationId)}/voice-summary`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(guestSessionId ? { "X-Guest-Session-ID": guestSessionId } : {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ ...summary, guestSessionId })
+      });
+      return await res.json().catch(() => ({ success: res.ok }));
+    } catch {
+      return { success: false };
+    }
+  },
+
+  async clearUserMemories() {
+    try {
+      const token = await authClient.getToken();
+      const guestSessionId = auraChatStore.getGuestSessionId();
+      const res = await fetch(`${API_BASE}/memory?guestSessionId=${encodeURIComponent(guestSessionId || "")}`, {
+        method: "DELETE",
+        headers: {
+          ...(guestSessionId ? { "X-Guest-Session-ID": guestSessionId } : {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        }
+      });
+      return await res.json().catch(() => ({ success: res.ok }));
+    } catch {
+      return { success: false };
+    }
   },
 
   async sendMessageStream({
@@ -537,7 +583,8 @@ export const auraAiClient = {
               notesContext,
               isContinuation,
               continuationTail,
-              panditPreferences
+              panditPreferences,
+              voiceCall
             });
             if (fallbackRes && fallbackRes.text && fallbackRes.text.trim()) {
               finalData = fallbackRes;

@@ -115,7 +115,6 @@ export function AuraAIFloating() {
   }, []);
 
   const isOpen = isOpenState;
-  useEffect(() => { if (!isOpen) setShowVoiceCall(false); }, [isOpen]);
   const isOpenRef = useRef(isOpenState);
   isOpenRef.current = isOpen;
   
@@ -1631,14 +1630,30 @@ export function AuraAIFloating() {
 
   handleSendRef.current = handleSend;
 
-  // Floating pill shows on Home page ("/"), while open chat window works on any page
-  if (!isOpen && location.pathname !== "/") {
+  // Floating pill shows on Home page ("/"), while open chat window or active voice call works on any page
+  if (!isOpen && !showVoiceCall && location.pathname !== "/") {
     return null;
   }
 
   return (
     <div className="aura-floating-design">
-      {isOpen && showVoiceCall && <PanditVoiceCall onClose={() => setShowVoiceCall(false)} birthDetails={activeBirthDetails} conversationId={conversationId} />}
+      {showVoiceCall && (
+        <PanditVoiceCall
+          onClose={() => {
+            setShowVoiceCall(false);
+            setMessages(auraChatStore.getMessages("panditji"));
+          }}
+          onSwitchToText={() => {
+            setShowVoiceCall(false);
+            setIsDismissed(false);
+            setIsOpen(true);
+            setMode("panditji");
+            setMessages(auraChatStore.getMessages("panditji"));
+          }}
+          birthDetails={activeBirthDetails}
+          conversationId={conversationId}
+        />
+      )}
       {/* 1. Floating Action Pill - Immediate mount/unmount without exit trap */}
       {!isOpen && !isDismissed && location.pathname === "/" && (
         <div
@@ -1663,6 +1678,19 @@ export function AuraAIFloating() {
                     <X size={12} strokeWidth={2.4} />
                   </button>
                 </div>
+                <button
+                  type="button"
+                  className="aura-qa-btn aura-qa-btn-call"
+                  onClick={() => {
+                    setShowQuickActions(false);
+                    setIsFullWindow(false);
+                    setIsOpen(true);
+                    openPanditCall();
+                  }}
+                >
+                  <Phone size={15} className="qa-icon" />
+                  <span>पंडितजी से बात करें</span>
+                </button>
                 <button type="button" className="aura-qa-btn" onClick={() => executeQuickAction("")}>
                   <MessageCircle size={15} className="qa-icon" />
                   <span>Ask anything</span>
@@ -1812,9 +1840,16 @@ export function AuraAIFloating() {
                 <div className="aura-brand"><span aria-hidden="true">ॐ</span> Aura AI</div>
                 {/* Common Header Actions: History, Bookmark, Expand, Reset, Close */}
                 <div className="aura-ai-header-actions">
-                  <button type="button" className="aura-ai-call-header" onClick={openPanditCall}
-                    aria-label="पंडितजी से आवाज़ में बात करें" title="पंडितजी को कॉल करें" aria-haspopup="dialog">
-                    <Phone size={15} aria-hidden="true" /> <span>कॉल</span>
+                  <button
+                    type="button"
+                    className="aura-ai-call-header"
+                    onClick={openPanditCall}
+                    aria-label="पंडितजी से बात करें"
+                    title="पंडितजी से बात करें"
+                    aria-haspopup="dialog"
+                  >
+                    <Phone size={13} strokeWidth={2.3} aria-hidden="true" />
+                    <span>पंडितजी से बात करें</span>
                   </button>
                   <button
                     type="button"
@@ -2111,6 +2146,7 @@ export function AuraAIFloating() {
                               return (
                                 <AuraQuickAiAssistantCard
                                   onSendPrompt={(q) => handleSend(q)}
+                                  onStartVoiceCall={openPanditCall}
                                 />
                               );
                             }

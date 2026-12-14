@@ -30,11 +30,16 @@ import {
   getDailyVedicPanchang
 } from "../services/vedicAstrologyService.js";
 import { inMemoryStore } from "../data/inMemoryStore.js";
-import { getUserMemories, setUserMemory, deleteUserMemory, extractAndUpdateMemories } from "../services/memoryService.js";
+import { getUserMemories, setUserMemory, deleteUserMemory, clearUserMemories, extractAndUpdateMemories } from "../services/memoryService.js";
 import { retrieveRagContext, buildStoreRagIndex, getPublicStoreTrendsPayload } from "../services/ragService.js";
 import { generateSeoAndVedicDataWithNemotron } from "../services/nemotronSeoEngine.js";
 import { executeAiToolCall } from "../services/aiToolsService.js";
 import { shouldPerformWebResearch, performGoogleSearchGrounding } from "../services/groundingService.js";
+import {
+  buildLiveVoiceSystemPrompt,
+  sanitizeSpokenReplyText,
+  formatVoiceOrderStatusResponse
+} from "../services/liveVoicePromptService.js";
 
 const AI_SETTING_FIELDS = {
   enabled: "bool", showFloatingButton: "bool", showHeaderButton: "bool",
@@ -2435,8 +2440,8 @@ export async function chatAuraAI(req, res, next) {
     const targetMukhi = extractMukhiNumber(message || "");
     const mukhiRange = extractMukhiRange(message || "");
 
-    // 2. Intent Routing in Pandit Ji Mode for Order/Delivery Questions
-    if (mode === "panditji" && (intent === "ORDER_TRACKING" || intent === "ORDER_HISTORY" || intent === "ORDER_CANCEL" || intent === "SHIPPING")) {
+    // 2. Intent Routing in Pandit Ji Mode for Order/Delivery Questions (bypass handoff on live voice call so Panditji answers directly)
+    if (mode === "panditji" && req.body?.voiceCall !== true && (intent === "ORDER_TRACKING" || intent === "ORDER_HISTORY" || intent === "ORDER_CANCEL" || intent === "SHIPPING")) {
       const handoffText = `🙏 **प्रणाम! Main AI Pandit Ji hoon.**\n\nOrder status, parcel tracking aur delivery updates ke liye **Aura AI Support** aapki behtar madad karega.\n\nAap niche diye gaye button par click karke **Aura AI Shopping & Support** mode mein switch kar sakte hain, ya seedhe [Track Order](/track-order) page par apna Order Number daal kar live status dekh sakte hain:\n\n📦 **Direct Order Tracking:** [https://aurarudraksha.bond/track-order](/track-order)`;
 
       const handoffPayload = {
@@ -2980,11 +2985,16 @@ LINK FORMAT RULES:
     // 5.5 Check for Order Inquiries in Standard Mode
     const isOrderInquiry = intent === "ORDER_TRACKING" || intent === "ORDER_HISTORY" || 
       (message || "").toLowerCase().includes("track") || 
-      (message || "").toLowerCase().includes("order");
+      (message || "").toLowerCase().includes("order") ||
+      (message || "").includes("ऑर्डर") ||
+      (message || "").includes("ट्रैक");
+    const isVoiceOrderCall = effectiveMode === "panditji" && req.body?.voiceCall === true;
 
-    if (isOrderInquiry && effectiveMode !== "panditji") {
+    if (isOrderInquiry && (effectiveMode !== "panditji" || isVoiceOrderCall)) {
       if (!userIsAuthenticated || effectiveUserId === "guest") {
-        const guestOrderText = "🙏 Apne order ki sthiti janne ke liye kripya pehle apne account mein Login karein ya seedhe hamare [Track Order](/track-order) page par jakar apna Order ID daalein.";
+        const guestOrderText = isVoiceOrderCall
+          ? formatVoiceOrderStatusResponse(null)
+          : "🙏 Apne order ki sthiti janne ke liye kripya pehle apne account mein Login karein ya seedhe hamare [Track Order](/track-order) page par jakar apna Order ID daalein.";
         const guestPayload = {
           text: guestOrderText,
           products: [],
@@ -2993,35 +3003,18 @@ LINK FORMAT RULES:
           conversationId: targetConversationId,
           guestSessionId: effectiveGuestSessionId
         };
-        if (isDbConnected()) {
-          try {
-            await AuraAIConversation.findOneAndUpdate(
-              { ...conversationOwner, $or: [{ id: targetConversationId }, { conversationId: targetConversationId }] },
-              {
-                $setOnInsert: {
-                  id: targetConversationId,
-                  conversationId: targetConversationId,
-                  userId: effectiveUserId,
-                  userEmail: verifiedEmail,
-                  userName: verifiedName,
-                  guestSessionId: effectiveGuestSessionId,
-                  hashedIp: clientIp,
-                  createdAt: new Date()
-                },
-                $push: {
-                  messages: {
-                    $each: [
-                      { id: `msg_${Date.now()}_u`, sender: "user", text: message || "", timestamp: new Date() },
-                      { id: `msg_${Date.now()}_a`, sender: "ai", text: guestOrderText, timestamp: new Date() }
-                    ]
-                  }
-                },
-                $set: { updatedAt: new Date(), lastMessageText: guestOrderText.slice(0, 150) }
-              },
-              { upsert: true, returnDocument: "after" }
-            );
-          } catch (_) {}
-        }
+        await saveAiInteractionToDbAndMemory({
+          conversationId: targetConversationId,
+          userId: effectiveUserId,
+          userEmail: verifiedEmail,
+          userName: verifiedName,
+          guestSessionId: effectiveGuestSessionId,
+          userIp: clientIp,
+          mode: effectiveMode,
+          source: isVoiceOrderCall ? "panditji_voice_call" : "floating_bot",
+          userMessage: message || "",
+          aiMessage: guestOrderText
+        }).catch(() => {});
         if (isStreamingRequest) {
           res.setHeader("Content-Type", "text/event-stream");
           res.setHeader("Cache-Control", "no-cache, no-transform");
@@ -3044,51 +3037,38 @@ LINK FORMAT RULES:
             }).sort({ createdAt: -1 }).lean();
           } catch (_) {}
         }
-        if (userOrderContext) {
-          const orderIdStr = userOrderContext.orderNumber || userOrderContext.id || String(userOrderContext._id);
-          const orderFoundText = `📦 **Order Status Found:**\n\nAapka order #${orderIdStr} mil gaya hai.\n- **Status:** ${userOrderContext.status || 'Processing'}\n- **Amount:** ₹${userOrderContext.finalAmount || userOrderContext.total || 0}\n${userOrderContext.trackingNumber ? `- **Tracking No:** ${userOrderContext.trackingNumber} (${userOrderContext.courierName || 'Courier'})\n` : ""}\nAap full tracking details ke liye [Track Order](/track-order) par bhi dekh sakte hain.`;
+        if (userOrderContext || isVoiceOrderCall) {
+          const orderIdStr = userOrderContext ? (userOrderContext.orderNumber || userOrderContext.id || String(userOrderContext._id)) : "";
+          const orderFoundText = isVoiceOrderCall
+            ? (userOrderContext
+                ? formatVoiceOrderStatusResponse(userOrderContext)
+                : "आपके खाते में अभी कोई सक्रिय ऑर्डर नहीं मिला। यदि आपके पास ऑर्डर नंबर है तो आप वेबसाइट के ट्रैक ऑर्डर पेज पर स्थिति देख सकते हैं।")
+            : `📦 **Order Status Found:**\n\nAapka order #${orderIdStr} mil gaya hai.\n- **Status:** ${userOrderContext.status || 'Processing'}\n- **Amount:** ₹${userOrderContext.finalAmount || userOrderContext.total || 0}\n${userOrderContext.trackingNumber ? `- **Tracking No:** ${userOrderContext.trackingNumber} (${userOrderContext.courierName || 'Courier'})\n` : ""}\nAap full tracking details ke liye [Track Order](/track-order) par bhi dekh sakte hain.`;
           const orderPayload = {
             text: orderFoundText,
             products: [],
-            orderInfo: {
+            orderInfo: userOrderContext ? {
               id: orderIdStr,
               status: userOrderContext.status || 'Processing',
               finalAmount: userOrderContext.finalAmount || userOrderContext.total || 0,
               trackingNumber: userOrderContext.trackingNumber || ""
-            },
+            } : null,
             quickReplies: ["📦 Track Order Page", "📿 Shop Rudraksha", "📞 Support"],
             conversationId: targetConversationId,
             guestSessionId: effectiveGuestSessionId
           };
-          if (isDbConnected()) {
-            try {
-              await AuraAIConversation.findOneAndUpdate(
-                { ...conversationOwner, $or: [{ id: targetConversationId }, { conversationId: targetConversationId }] },
-                {
-                  $setOnInsert: {
-                    id: targetConversationId,
-                    conversationId: targetConversationId,
-                    userId: effectiveUserId,
-                    userEmail: verifiedEmail,
-                    userName: verifiedName,
-                    guestSessionId: effectiveGuestSessionId,
-                    hashedIp: clientIp,
-                    createdAt: new Date()
-                  },
-                  $push: {
-                    messages: {
-                      $each: [
-                        { id: `msg_${Date.now()}_u`, sender: "user", text: message || "", timestamp: new Date() },
-                        { id: `msg_${Date.now()}_a`, sender: "ai", text: orderFoundText, timestamp: new Date() }
-                      ]
-                    }
-                  },
-                  $set: { updatedAt: new Date(), lastMessageText: orderFoundText.slice(0, 150) }
-                },
-                { upsert: true, returnDocument: "after" }
-              );
-            } catch (_) {}
-          }
+          await saveAiInteractionToDbAndMemory({
+            conversationId: targetConversationId,
+            userId: effectiveUserId,
+            userEmail: verifiedEmail,
+            userName: verifiedName,
+            guestSessionId: effectiveGuestSessionId,
+            userIp: clientIp,
+            mode: effectiveMode,
+            source: isVoiceOrderCall ? "panditji_voice_call" : "floating_bot",
+            userMessage: message || "",
+            aiMessage: orderFoundText
+          }).catch(() => {});
           if (isStreamingRequest) {
             res.setHeader("Content-Type", "text/event-stream");
             res.setHeader("Cache-Control", "no-cache, no-transform");
@@ -3374,7 +3354,12 @@ ${memoryContextText || "Guest shopper."}`;
     const isPanditVoiceCall = effectiveMode === "panditji" && req.body?.voiceCall === true;
     let effectiveSystemPrompt = systemPrompt;
     if (isPanditVoiceCall) {
-      effectiveSystemPrompt += "\n\nVOICE CONVERSATION: This is a spoken turn. Use natural, respectful Hindi or the user's language. Answer the current question in two to four short sentences, then ask one useful follow-up if needed. Use verified Kundli data when available. Distinguish botanical facts from spiritual tradition. For example, describe Rudraksha as a seed from a tree, and attribute the story about Shiva’s tears to Hindu tradition. Describe astrological and spiritual benefits as beliefs, and never promise health or life outcomes. For a longer reading, offer to explain one part at a time. The voice format takes precedence over report length and section headings. Avoid tables, emojis, URLs, markdown and repeated greetings.";
+      effectiveSystemPrompt = buildLiveVoiceSystemPrompt({
+        basePrompt: systemPrompt,
+        birthDetails: activeBirthDetails,
+        memoryContextText,
+        userName: verifiedName
+      });
     }
     if (isContinuation) {
       effectiveSystemPrompt += `\n\nCONTINUATION DIRECTIVE (MANDATORY): The user is asking to seamlessly continue the previous response directly from where it stopped.
@@ -3483,7 +3468,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       const geminiCandidates = buildGeminiCandidateList(preferGeminiStream ? activeWebsiteModel : "", 3);
 
       const shouldUseDeterministicStandard = effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange));
-      const streamMaxTokens = isPanditVoiceCall ? 550 : effectiveMode === "panditji" ? 6144 : 2400;
+      const streamMaxTokens = isPanditVoiceCall ? 280 : effectiveMode === "panditji" ? 6144 : 2400;
 
       // Real-time stream filter to strip hidden <think>...</think> / <reasoning>...</reasoning> blocks before emitting visible chunks
       const createVisibleStreamFilter = () => {
@@ -3992,21 +3977,22 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
         }
       }
 
-      const safeFinalStreamedText = sanitizeFakeCouponsInResponse(
+      const rawFinalStreamedText = sanitizeFakeCouponsInResponse(
         cleanServerAiText(stripInternalJsonFromCustomerText(fullStreamedText)),
         activeCoupons
       );
+      const safeFinalStreamedText = isPanditVoiceCall ? sanitizeSpokenReplyText(rawFinalStreamedText) : rawFinalStreamedText;
       const finalStreamedProducts = extractMentionedCatalogProducts(safeFinalStreamedText, matchedProducts, allStoreProds);
 
-      // Background Memory Update
-      if (!isPanditVoiceCall) void extractAndUpdateMemories({
+      // Background Memory Update (unified across text and live voice calls)
+      void extractAndUpdateMemories({
         userId: effectiveUserId,
         guestSessionId: effectiveGuestSessionId,
         userMessage: message || "",
         aiResponse: safeFinalStreamedText
       }).catch(() => {});
 
-      // Background Conversation Save
+      // Background Conversation Save + In-Memory Mirror for voice & text continuity
       const userMsgObj = {
         id: `msg_${Date.now()}_u`,
         sender: "user",
@@ -4026,6 +4012,26 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
         timestamp: new Date()
       };
 
+      let memStreamConv = inMemoryAiConversations.get(targetConversationId) || {
+        id: targetConversationId,
+        conversationId: targetConversationId,
+        userId: effectiveUserId,
+        userEmail: verifiedEmail,
+        userName: verifiedName,
+        guestSessionId: effectiveGuestSessionId,
+        mode: effectiveMode,
+        source: isPanditVoiceCall ? "panditji_voice_call" : "floating_bot",
+        messages: [],
+        voiceCalls: [],
+        totalVoiceDurationSec: 0,
+        createdAt: new Date().toISOString()
+      };
+      memStreamConv.messages.push(userMsgObj, aiMsgObj);
+      memStreamConv.updatedAt = new Date().toISOString();
+      memStreamConv.lastMessageText = safeFinalStreamedText.slice(0, 150);
+      if (isPanditVoiceCall) memStreamConv.lastCallAt = memStreamConv.updatedAt;
+      inMemoryAiConversations.set(targetConversationId, memStreamConv);
+
       if (isDbConnected()) {
         const saveConversation = AuraAIConversation.findOneAndUpdate(
           { ...conversationOwner, $or: [{ id: targetConversationId }, { conversationId: targetConversationId }] },
@@ -4038,12 +4044,15 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
               userName: verifiedName,
               guestSessionId: effectiveGuestSessionId,
               hashedIp: clientIp,
+              mode: effectiveMode,
+              source: isPanditVoiceCall ? "panditji_voice_call" : "floating_bot",
               createdAt: new Date()
             },
             $push: { messages: { $each: [userMsgObj, aiMsgObj] } },
             $set: {
               updatedAt: new Date(),
               lastMessageText: safeFinalStreamedText.slice(0, 150),
+              ...(isPanditVoiceCall ? { lastCallAt: new Date().toISOString() } : {}),
               productsRecommended: finalStreamedProducts.map(p => p.id),
               ...(activeBirthDetails ? { verifiedBirthDetails: activeBirthDetails } : {}),
               ...(calculatedKundaliData ? { authoritativeKundali: calculatedKundaliData } : {})
@@ -4088,7 +4097,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
     const NON_STREAM_TIMEOUT_MS = 14000;
     const nonStreamDeadline = Date.now() + 26000;
     const shouldUseDeterministicNonStream = effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange));
-    const nonStreamMaxTokens = isPanditVoiceCall ? 550 : effectiveMode === "panditji" ? 6144 : 2400;
+    const nonStreamMaxTokens = isPanditVoiceCall ? 280 : effectiveMode === "panditji" ? 6144 : 2400;
 
     const nonStreamActiveModel = await resolveActiveWebsiteAiModel();
     const preferGeminiNonStream = isGeminiModelName(nonStreamActiveModel);
@@ -4203,21 +4212,22 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       }
     }
 
-    const safeFinalText = sanitizeFakeCouponsInResponse(
+    const rawFinalNonStreamText = sanitizeFakeCouponsInResponse(
       cleanServerAiText(stripInternalJsonFromCustomerText(aiResponseText)),
       activeCoupons
     );
+    const safeFinalText = isPanditVoiceCall ? sanitizeSpokenReplyText(rawFinalNonStreamText) : rawFinalNonStreamText;
     const finalMatchedProducts = extractMentionedCatalogProducts(safeFinalText, matchedProducts, allStoreProds);
 
-    // Update Mem0-style long-term user memory in background
-    if (!isPanditVoiceCall) void extractAndUpdateMemories({
+    // Update Mem0-style long-term user memory in background (unified across text + voice)
+    void extractAndUpdateMemories({
       userId: effectiveUserId,
       guestSessionId: effectiveGuestSessionId,
       userMessage: message || "",
       aiResponse: safeFinalText
     }).catch(() => {});
 
-    // Save Conversation in MongoDB
+    // Save Conversation in Memory + MongoDB
     const userMsgObj = {
       id: `msg_${Date.now()}_u`,
       sender: "user",
@@ -4237,6 +4247,26 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       timestamp: new Date()
     };
 
+    let memNonStreamConv = inMemoryAiConversations.get(targetConversationId) || {
+      id: targetConversationId,
+      conversationId: targetConversationId,
+      userId: effectiveUserId,
+      userEmail: verifiedEmail,
+      userName: verifiedName,
+      guestSessionId: effectiveGuestSessionId,
+      mode: effectiveMode,
+      source: isPanditVoiceCall ? "panditji_voice_call" : "floating_bot",
+      messages: [],
+      voiceCalls: [],
+      totalVoiceDurationSec: 0,
+      createdAt: new Date().toISOString()
+    };
+    memNonStreamConv.messages.push(userMsgObj, aiMsgObj);
+    memNonStreamConv.updatedAt = new Date().toISOString();
+    memNonStreamConv.lastMessageText = safeFinalText.slice(0, 150);
+    if (isPanditVoiceCall) memNonStreamConv.lastCallAt = memNonStreamConv.updatedAt;
+    inMemoryAiConversations.set(targetConversationId, memNonStreamConv);
+
     if (isDbConnected()) {
       try {
         await AuraAIConversation.findOneAndUpdate(
@@ -4250,12 +4280,15 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
               userName: verifiedName,
               guestSessionId: effectiveGuestSessionId,
               hashedIp: clientIp,
+              mode: effectiveMode,
+              source: isPanditVoiceCall ? "panditji_voice_call" : "floating_bot",
               createdAt: new Date()
             },
             $push: { messages: { $each: [userMsgObj, aiMsgObj] } },
             $set: {
               updatedAt: new Date(),
               lastMessageText: safeFinalText.slice(0, 150),
+              ...(isPanditVoiceCall ? { lastCallAt: new Date().toISOString() } : {}),
               productsRecommended: finalMatchedProducts.map(p => p.id),
               ...(activeBirthDetails ? { verifiedBirthDetails: activeBirthDetails } : {}),
               ...(calculatedKundaliData ? { authoritativeKundali: calculatedKundaliData } : {})
@@ -4790,21 +4823,88 @@ export async function getAuraAIConversations(req, res, next) {
 
     if (req.query?.channel === "voice") {
       res.setHeader("Cache-Control", "private, no-store");
-      if (!authenticatedUser?.authUserId || !isDbConnected()) {
+      const effectiveGuestId = String(
+        req.headers["x-guest-session-id"] || req.query?.guestSessionId || ""
+      ).trim();
+
+      if (!authenticatedUser?.authUserId && !effectiveGuestId) {
         return res.json({ success: true, data: [] });
       }
-      const conversations = await AuraAIConversation.find({
-        userId: authenticatedUser.authUserId,
-        "messages.channel": "voice"
-      }, { conversationId: 1, updatedAt: 1, messages: { $slice: -75 } })
-        .sort({ updatedAt: -1 }).limit(20).lean();
-      const data = conversations.map(conversation => ({
-        id: conversation.conversationId,
-        timestamp: conversation.updatedAt,
-        messages: conversation.messages.filter(message => message.channel === "voice").map(message => ({
-          id: message.id, sender: message.sender, text: message.text, timestamp: message.timestamp, channel: "voice"
-        }))
-      })).filter(conversation => conversation.id && conversation.messages.length);
+
+      const voiceOwnerQuery = authenticatedUser?.authUserId
+        ? { userId: authenticatedUser.authUserId }
+        : { userId: "guest", guestSessionId: effectiveGuestId };
+
+      let conversations = [];
+      if (isDbConnected()) {
+        conversations = await AuraAIConversation.find({
+          ...voiceOwnerQuery,
+          $or: [{ "messages.channel": "voice" }, { "voiceCalls.0": { $exists: true } }]
+        }, {
+          conversationId: 1,
+          updatedAt: 1,
+          lastCallAt: 1,
+          totalVoiceDurationSec: 1,
+          voiceCalls: 1,
+          mode: 1,
+          messages: { $slice: -75 }
+        })
+          .sort({ updatedAt: -1 })
+          .limit(20)
+          .lean()
+          .catch(() => []);
+      }
+
+      const memVoices = [];
+      for (const conv of inMemoryAiConversations.values()) {
+        const owns = authenticatedUser?.authUserId
+          ? conv.userId === authenticatedUser.authUserId
+          : conv.userId === "guest" && conv.guestSessionId === effectiveGuestId;
+        const hasVoice = (conv.voiceCalls?.length > 0) || (conv.messages || []).some(m => m.channel === "voice");
+        if (owns && hasVoice) memVoices.push(conv);
+      }
+
+      const mergedMap = new Map();
+      for (const c of [...conversations, ...memVoices]) {
+        const key = c.conversationId || c.id;
+        if (!key) continue;
+        const prev = mergedMap.get(key);
+        if (!prev) {
+          mergedMap.set(key, c);
+        } else {
+          const prevTs = new Date(prev.lastCallAt || prev.updatedAt || 0).getTime();
+          const nextTs = new Date(c.lastCallAt || c.updatedAt || 0).getTime();
+          if (nextTs >= prevTs) {
+            mergedMap.set(key, c);
+          }
+        }
+      }
+
+      const data = Array.from(mergedMap.values()).map(conversation => {
+        const voiceMessages = (conversation.messages || [])
+          .filter(message => message.channel === "voice")
+          .map(message => ({
+            id: message.id,
+            sender: message.sender,
+            text: message.text,
+            timestamp: message.timestamp,
+            channel: "voice"
+          }));
+        const lastCall = Array.isArray(conversation.voiceCalls) && conversation.voiceCalls.length
+          ? conversation.voiceCalls[conversation.voiceCalls.length - 1]
+          : null;
+        return {
+          id: conversation.conversationId || conversation.id,
+          timestamp: conversation.lastCallAt || conversation.updatedAt,
+          durationSec: Number(lastCall?.durationSec || conversation.totalVoiceDurationSec || 0),
+          totalVoiceDurationSec: Number(conversation.totalVoiceDurationSec || lastCall?.durationSec || 0),
+          voiceEngine: lastCall?.voiceEngine || "",
+          mode: conversation.mode || "panditji",
+          messages: voiceMessages
+        };
+      }).filter(conversation => conversation.id && (conversation.messages.length || conversation.durationSec > 0))
+        .sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+
       return res.json({ success: true, data });
     }
 
@@ -4874,15 +4974,16 @@ export async function deleteAuraAIConversation(req, res, next) {
     const { id } = req.params;
 
     if (!isDbConnected()) {
-      return res.status(503).json({
-        success: false,
-        error: "Database unavailable",
-        message: "Conversation deletion requires an authoritative MongoDB connection.",
-        databaseUnavailable: true
-      });
+      const memConv = inMemoryAiConversations.get(id);
+      const check = await verifyConversationOwnership(memConv, req);
+      if (!check.allowed) {
+        return res.status(check.status || 403).json({ success: false, message: check.message });
+      }
+      inMemoryAiConversations.delete(id);
+      return res.json({ success: true, message: "Conversation deleted successfully" });
     }
 
-    const conv = await AuraAIConversation.findOne({ conversationId: id }).lean();
+    const conv = await AuraAIConversation.findOne({ conversationId: id }).lean() || inMemoryAiConversations.get(id);
 
     const check = await verifyConversationOwnership(conv, req);
     if (!check.allowed) {
@@ -4890,10 +4991,148 @@ export async function deleteAuraAIConversation(req, res, next) {
     }
 
     await AuraAIConversation.deleteOne({ conversationId: id });
+    inMemoryAiConversations.delete(id);
 
     return res.json({ success: true, message: "Conversation deleted successfully" });
   } catch (err) {
     next(err);
+  }
+}
+
+/**
+ * Save Voice Call Summary & Duration for Live Calling Transcripts
+ */
+export async function saveVoiceCallSummaryEndpoint(req, res, next) {
+  try {
+    const { id } = req.params;
+    const authenticatedUser = req.user || null;
+    const guestSessionId = String(
+      req.headers["x-guest-session-id"] || req.body?.guestSessionId || ""
+    ).trim();
+
+    if (!authenticatedUser?.authUserId && !guestSessionId) {
+      return res.status(401).json({ success: false, message: "Session required to save voice call summary" });
+    }
+
+    const effectiveUserId = authenticatedUser?.authUserId || "guest";
+    const durationSec = Math.max(0, Math.min(86400, Number(req.body?.durationSec || 0)));
+    const voiceEngine = String(req.body?.voiceEngine || "kokoro_psi").slice(0, 64);
+    const turnCount = Math.max(0, Number(req.body?.turnCount || 0));
+    const nowIso = new Date().toISOString();
+    const callEntry = {
+      callId: String(req.body?.callId || `call_${Date.now()}`),
+      startedAt: String(req.body?.startedAt || nowIso),
+      endedAt: String(req.body?.endedAt || nowIso),
+      durationSec,
+      voiceEngine,
+      turnCount
+    };
+
+    const incomingTranscript = Array.isArray(req.body?.messages)
+      ? req.body.messages
+          .filter(m => m && (m.sender === "user" || m.sender === "ai") && String(m.text || "").trim())
+          .slice(-40)
+          .map(m => ({
+            id: String(m.id || `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),
+            sender: m.sender,
+            text: String(m.text).slice(0, 2000),
+            channel: "voice",
+            timestamp: m.timestamp || nowIso
+          }))
+      : [];
+
+    let memConv = inMemoryAiConversations.get(id);
+    if (memConv) {
+      const check = await verifyConversationOwnership(memConv, req);
+      if (!check.allowed) {
+        return res.status(check.status || 403).json({ success: false, message: check.message });
+      }
+    } else {
+      memConv = {
+        id,
+        conversationId: id,
+        userId: effectiveUserId,
+        userEmail: authenticatedUser?.email || "",
+        userName: authenticatedUser?.name || "Devotee",
+        guestSessionId: authenticatedUser?.authUserId ? "" : guestSessionId,
+        mode: "panditji",
+        source: "panditji_voice_call",
+        messages: [],
+        voiceCalls: [],
+        totalVoiceDurationSec: 0,
+        createdAt: nowIso
+      };
+    }
+
+    const existingIds = new Set((memConv.messages || []).map(m => m.id));
+    for (const tm of incomingTranscript) {
+      if (!existingIds.has(tm.id)) memConv.messages.push(tm);
+    }
+    const alreadyInMem = (memConv.voiceCalls || []).some(c => c.callId === callEntry.callId);
+    if (!alreadyInMem) {
+      memConv.voiceCalls = [...(memConv.voiceCalls || []), callEntry].slice(-20);
+      memConv.totalVoiceDurationSec = Number(memConv.totalVoiceDurationSec || 0) + durationSec;
+    }
+    memConv.lastCallAt = nowIso;
+    memConv.updatedAt = nowIso;
+    inMemoryAiConversations.set(id, memConv);
+
+    if (isDbConnected()) {
+      const existingDb = await AuraAIConversation.findOne({ $or: [{ id }, { conversationId: id }] }).lean();
+      if (existingDb) {
+        const check = await verifyConversationOwnership(existingDb, req);
+        if (!check.allowed) {
+          return res.status(check.status || 403).json({ success: false, message: check.message });
+        }
+      }
+      const dbExistingIds = new Set((existingDb?.messages || []).map(m => m.id));
+      const newDbMsgs = incomingTranscript.filter(tm => !dbExistingIds.has(tm.id));
+      const alreadyInDb = Boolean(existingDb?.voiceCalls?.some(c => c.callId === callEntry.callId));
+
+      const pushOps = {};
+      if (newDbMsgs.length > 0) pushOps.messages = { $each: newDbMsgs };
+      if (!alreadyInDb) pushOps.voiceCalls = callEntry;
+
+      await AuraAIConversation.findOneAndUpdate(
+        { $or: [{ id }, { conversationId: id }] },
+        {
+          $setOnInsert: {
+            id,
+            conversationId: id,
+            userId: effectiveUserId,
+            userEmail: authenticatedUser?.email || "",
+            userName: authenticatedUser?.name || "Devotee",
+            guestSessionId: authenticatedUser?.authUserId ? "" : guestSessionId,
+            mode: "panditji",
+            source: "panditji_voice_call",
+            createdAt: new Date()
+          },
+          ...(Object.keys(pushOps).length > 0 ? { $push: pushOps } : {}),
+          ...(!alreadyInDb ? { $inc: { totalVoiceDurationSec: durationSec } } : {}),
+          $set: { lastCallAt: nowIso, updatedAt: new Date() }
+        },
+        { upsert: true }
+      );
+    }
+
+    return res.json({ success: true, data: { conversationId: id, durationSec, callId: callEntry.callId } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Clear Long-Term User AI Memory (Scoped strictly to requesting user or guest)
+ */
+export async function clearUserMemoryEndpoint(req, res) {
+  try {
+    const userIsAuthenticated = Boolean(req.user && req.user.authUserId);
+    const userId = userIsAuthenticated ? req.user.authUserId : "guest";
+    const guestSessionId = String(req.headers["x-guest-session-id"] || req.query?.guestSessionId || "").trim();
+    const cleared = await clearUserMemories({ userId, guestSessionId });
+    return res.json({ success: true, cleared: Boolean(cleared) });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
   }
 }
 

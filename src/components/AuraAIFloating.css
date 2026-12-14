@@ -325,22 +325,34 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-height: 34px;
-  margin-right: 3px;
+  min-height: 30px;
+  margin-right: 2px;
   padding: 0 9px;
-  border: 1px solid #f4d79b;
-  border-radius: 9px;
-  background: #f6dba5;
-  color: #452416;
+  border: 1px solid #f4cc7b;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f7dea7, #eabf6c);
+  color: #472414;
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
+  box-shadow: 0 2px 6px rgba(71, 36, 20, 0.22);
 }
 #aura-ai-floating-panel .aura-ai-call-header:hover { background: #ffedc7; }
-@media (max-width: 350px) {
-  #aura-ai-floating-panel .aura-ai-header { padding-inline: 8px 4px; }
-  #aura-ai-floating-panel .aura-ai-header .aura-ai-header-actions { gap: 0 !important; }
-  #aura-ai-floating-panel .aura-ai-call-header { padding-inline: 7px; }
+.aura-qa-btn-call {
+  background: rgba(244, 204, 123, 0.16) !important;
+  border-color: rgba(244, 204, 123, 0.45) !important;
+  color: #472414 !important;
+  font-weight: 700 !important;
+}
+@media (max-width: 400px) {
+  #aura-ai-floating-panel .aura-ai-header { padding-inline: 8px 6px; gap: 4px; }
+  #aura-ai-floating-panel .aura-ai-header .aura-ai-header-actions { gap: 3px !important; }
+  #aura-ai-floating-panel .aura-ai-call-header {
+    padding: 0 7px;
+    font-size: 10px;
+    min-height: 27px;
+    gap: 3px;
+  }
 }
