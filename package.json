@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build --mode production && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
-    "roughjs": "^4.6.6",
     "start": "node dist/server.cjs",
     "server": "node server/server.js",
     "db:indexes": "node scripts/ensure-order-indexes.mjs",
@@ -45,6 +44,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^7.1.1",
+    "roughjs": "^4.6.6",
     "tailwindcss": "^4.0.0",
     "tsx": "^4.19.2",
     "vite": "^6.0.5",
