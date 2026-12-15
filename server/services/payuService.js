@@ -225,29 +225,17 @@ export async function verifyPayuPaymentServerSide(txnid) {
   const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
   try {
-      let response;
-      let rawText;
-      try {
-        response = await fetch(commandUrl, {
+      const response = await fetch(commandUrl, {
         method: "POST",
         body: postData,
         headers: {
           "Content-Type": "application/x-www-form-urlencoded"
         },
         signal: controller.signal
-        });
-        rawText = await response.text();
-      } finally {
-        clearTimeout(timeoutId);
-      }
-      if (!response.ok) {
-        return {
-          success: false,
-          isPaid: false,
-          isNetworkError: response.status >= 500,
-          message: `PayU verification returned HTTP ${response.status}`
-        };
-      }
+      });
+      clearTimeout(timeoutId);
+
+      const rawText = await response.text();
       let data;
       try {
         data = JSON.parse(rawText);
@@ -325,16 +313,8 @@ export async function refundPayuTransaction({ mihpayid, txnid, amount, token }) 
     throw new Error("PayU Merchant Key and Salt must be configured in environment variables to issue live refunds.");
   }
 
-  const numericAmount = Number(amount);
-  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-    throw new Error("A valid positive refund amount is required.");
-  }
-  if (!String(mihpayid || txnid || "").trim()) {
-    throw new Error("A PayU payment ID or transaction ID is required to issue a refund.");
-  }
-
   const refundToken = token || `REF_${Date.now()}_${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
-  const refundAmount = numericAmount.toFixed(2);
+  const refundAmount = Number(amount).toFixed(2);
   const payuId = String(mihpayid || txnid).trim();
 
   // Command hash sequence: sha512(key|cancel_refund_transaction|var1|salt)
@@ -353,20 +333,17 @@ export async function refundPayuTransaction({ mihpayid, txnid, amount, token }) 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 15000);
 
-  let response;
-  let rawText;
-  try {
-    response = await fetch(commandUrl, {
-      method: "POST",
-      body: postData,
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      signal: controller.signal
-    });
-    rawText = await response.text();
-  } finally {
-    clearTimeout(timeoutId);
-  }
-  if (!response.ok) throw new Error(`PayU refund server returned HTTP ${response.status}`);
+  const response = await fetch(commandUrl, {
+    method: "POST",
+    body: postData,
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    signal: controller.signal
+  });
+  clearTimeout(timeoutId);
+
+  const rawText = await response.text();
   let data;
   try {
     data = JSON.parse(rawText);

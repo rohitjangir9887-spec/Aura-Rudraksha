@@ -543,7 +543,7 @@ export const auraChatStore = {
   },
 
   // Automatically save current chat conversation to user's saved session history
-  saveSessionToHistory(mode = "standard", overrideMsgs = null, overrideConvId = null, extraMeta = {}) {
+  saveSessionToHistory(mode = "standard", overrideMsgs = null, overrideConvId = null) {
     try {
       const uid = this.getCurrentUserUid();
       const convId = overrideConvId || this.getConversationId();
@@ -576,29 +576,17 @@ export const auraChatStore = {
       }
 
       const activeBirth = this.getVerifiedBirthDetails();
-      const existingIndex = list.findIndex((s) => s.id === convId);
-      const prevEntry = existingIndex >= 0 ? list[existingIndex] : {};
-      const isVoiceSession = Boolean(
-        extraMeta?.channel === "voice" ||
-        Number(extraMeta?.callDurationSec || 0) > 0 ||
-        currentMsgs.some((m) => m?.channel === "voice") ||
-        prevEntry?.channel === "voice"
-      );
       const sessionData = {
-        ...prevEntry,
         id: convId,
         title,
         timestamp: new Date().toISOString(),
         messageCount: currentMsgs.length,
         messages: currentMsgs,
         birthDetails: activeBirth,
-        mode,
-        channel: isVoiceSession ? "voice" : "text",
-        callDurationSec: Number(extraMeta?.callDurationSec || prevEntry?.callDurationSec || 0),
-        lastCallAt: extraMeta?.lastCallAt || prevEntry?.lastCallAt || (isVoiceSession ? new Date().toISOString() : ""),
-        voiceEngine: extraMeta?.voiceEngine || prevEntry?.voiceEngine || ""
+        mode
       };
 
+      const existingIndex = list.findIndex((s) => s.id === convId);
       if (existingIndex >= 0) {
         list[existingIndex] = sessionData;
       } else {
@@ -1055,19 +1043,17 @@ export const auraChatStore = {
     this.setMode(mode);
     this.setFloatingDismissed(false);
     this.setFloatingOpen(true);
-    const trigger = {
+    _pendingTrigger = {
       mode,
       prompt: String(prompt || ""),
-      voiceCall: Boolean(options?.voiceCall),
       startNewChat: Boolean(options?.startNewChat),
       createdAt: Date.now()
     };
-    _pendingTrigger = trigger;
     try {
       window.dispatchEvent(new Event("aura:open-ai"));
       window.dispatchEvent(
         new CustomEvent("aura_ai_trigger_chat", {
-          detail: trigger
+          detail: { mode, prompt, startNewChat: Boolean(options?.startNewChat) }
         })
       );
       window.dispatchEvent(new CustomEvent("aura_ai_open_change", { detail: true }));

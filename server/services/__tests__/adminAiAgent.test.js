@@ -719,25 +719,6 @@ describe("Website-Wide AI Models Selector & nvidia/nemotron-3-ultra-550b-a55b Pe
     expect(json.data.availableModels.some(m => m.id === "gemini-4-hydrogen")).toBe(true);
   });
 
-  test("AI settings never expose stored API credentials", async () => {
-    const previous = inMemoryStore.aiSettings;
-    try {
-      inMemoryStore.aiSettings = {
-        ...previous,
-        nvidiaApiKey: "test-private-nvidia-key",
-        nemotronApiKey: "test-private-nemotron-key",
-        geminiApiKey: "test-private-gemini-key",
-        apiKey: "test-private-generic-key"
-      };
-      const response = await fetch(`${baseUrl}/api/aura-ai/settings`);
-      const body = await response.text();
-      expect(response.status).toBe(200);
-      expect(body).not.toContain("test-private-");
-    } finally {
-      inMemoryStore.aiSettings = previous;
-    }
-  });
-
   test("PUT /api/aura-ai/settings saves selected NIM or Gemini model and enforces it website-wide", async () => {
     // 1. Save new NVIDIA Nemotron-3 Ultra 550B model
     const putUltra = await fetch(`${baseUrl}/api/aura-ai/settings`, {

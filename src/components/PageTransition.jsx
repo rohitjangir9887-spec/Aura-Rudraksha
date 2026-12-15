@@ -12,12 +12,9 @@ export function PageTransition({ children }) {
     if (!changed || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
 
     const content = container.current?.querySelector(".main-content");
-    const animation = content?.animate?.([
-      { opacity: 0.92, transform: "translateY(6px)" },
-      { opacity: 1, transform: "translateY(0)" }
-    ], {
-      duration: 220,
-      easing: "cubic-bezier(0.2, 0.7, 0.2, 1)"
+    const animation = content?.animate?.([{ opacity: 0.8 }, { opacity: 1 }], {
+      duration: 180,
+      easing: "ease-out"
     });
     return () => animation?.cancel();
   }, [pathname]);

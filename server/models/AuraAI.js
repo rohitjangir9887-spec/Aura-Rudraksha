@@ -38,7 +38,6 @@ const auraAIMessageSchema = new mongoose.Schema({
   timestamp: { type: String, default: () => new Date().toISOString() },
   products: { type: Array, default: [] },
   coupons: { type: Array, default: [] },
-  channel: { type: String, enum: ["text", "voice"], default: "text" },
   cartAction: { type: Object, default: null },
   orderInfo: { type: Object, default: null },
   requiresHuman: { type: Boolean, default: false },
@@ -79,25 +78,7 @@ const auraAIConversationSchema = new mongoose.Schema(
     verifiedBirthDetails: { type: Object, default: null },
     authoritativeKundali: { type: Object, default: null },
     lastMessageText: { type: String, default: "" },
-    lastMessageAt: { type: String, default: () => new Date().toISOString() },
-    lastCallAt: { type: String, default: "" },
-    totalVoiceDurationSec: { type: Number, default: 0 },
-    voiceCalls: {
-      type: [
-        new mongoose.Schema(
-          {
-            callId: { type: String, default: "" },
-            startedAt: { type: String, default: "" },
-            endedAt: { type: String, default: "" },
-            durationSec: { type: Number, default: 0 },
-            voiceEngine: { type: String, default: "" },
-            turnCount: { type: Number, default: 0 }
-          },
-          { _id: false }
-        )
-      ],
-      default: []
-    }
+    lastMessageAt: { type: String, default: () => new Date().toISOString() }
   },
   { timestamps: true }
 );

@@ -27,7 +27,6 @@ import {
   History,
   Maximize2,
   Minimize2,
-  Phone,
   X
 } from "lucide-react";
 import { Shell } from "../components/Shell";
@@ -41,7 +40,6 @@ import { emitToast } from "../context/ToastContext";
 import { AuraAIChatOrderModal } from "../components/AuraAIChatOrderModal";
 import { AuraAIMessageContent } from "../components/AuraAIMessageContent";
 import { VoiceReader } from "../components/VoiceReader";
-import { PanditVoiceCall } from "../components/PanditVoiceCall";
 import { AuraAIChatHistoryModal } from "../components/AuraAIChatHistoryModal";
 import { AuraAISavedKundaliModal } from "../components/AuraAISavedKundaliModal";
 import { PanditJiVedicTools } from "../components/PanditJiVedicTools";
@@ -51,7 +49,6 @@ import { AuraSuggestedActionsAccordion } from "../components/AuraSuggestedAction
 import { AuraActiveKundaliCard } from "../components/AuraActiveKundaliCard";
 import { AuraProductRecCard } from "../components/AuraProductRecCard";
 import { AuraPanditWorkspacePanel, PANDIT_ASTROLOGY_QUICK_TOPICS } from "../components/AuraPanditWorkspacePanel";
-import { AnswerDiagram, ChatPresentationSelector, presentationClass, SketchPhotoTool } from "../components/ChatPresentationTools";
 import { useSeo } from "../hooks/useSeo";
 
 export function AuraAIPage() {
@@ -72,7 +69,6 @@ export function AuraAIPage() {
   // Shared persistent chat history per mode
   const [messages, setMessages] = useState(() => auraChatStore.getMessages(mode));
   const [input, setInput] = useState("");
-  const [presentationMode, setPresentationMode] = useState("Auto");
   const [loading, setLoading] = useState(false);
   const [conversationId, setConversationId] = useState(() => auraChatStore.getConversationId());
   const [addedItems, setAddedItems] = useState({});
@@ -108,19 +104,6 @@ export function AuraAIPage() {
   const [activeBirthDetails, setActiveBirthDetails] = useState(() => auraChatStore.getVerifiedBirthDetails());
   const [panditPrefs, setPanditPrefs] = useState(() => auraChatStore.getPanditPreferences());
   const [savedPanditSessions, setSavedPanditSessions] = useState(() => auraChatStore.getSavedSessions("panditji"));
-  const [showVoiceCall, setShowVoiceCall] = useState(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      return params.get("call") === "1";
-    } catch (_) {
-      return false;
-    }
-  });
-  const openPanditCall = () => {
-    setMode("panditji");
-    setMessages(auraChatStore.getMessages("panditji"));
-    setShowVoiceCall(true);
-  };
 
   // Helper to parse [AURA_KEYWORDS]: kw1 | kw2 | ... from AI text
   const parseAuraKeywords = (text) => {
@@ -1239,19 +1222,8 @@ export function AuraAIPage() {
                 </div>
               </div>
 
-              {/* Common Header Actions: Call, History, Bookmark, Expand, Reset, Cart, Close */}
+              {/* Common Header Actions: History, Bookmark, Expand, Reset, Cart, Close */}
               <div className="aura-ai-header-actions" role="toolbar" aria-label="Aura AI Common Controls">
-                <button
-                  type="button"
-                  onClick={openPanditCall}
-                  className="aura-ai-call-header"
-                  title="पंडितजी से बात करें"
-                  aria-label="पंडितजी से बात करें"
-                  aria-haspopup="dialog"
-                >
-                  <Phone size={13} strokeWidth={2.3} aria-hidden="true" />
-                  <span>पंडितजी से बात करें</span>
-                </button>
                 <button
                   type="button"
                   onClick={() => setShowChatHistoryModal(true)}
@@ -1633,13 +1605,12 @@ export function AuraAIPage() {
                             return (
                               <AuraQuickAiAssistantCard
                                 onSendPrompt={(q) => handleSend(q)}
-                                onStartVoiceCall={openPanditCall}
                               />
                             );
                           }
                           return (
                             <>
-                              <div className={`aura-ai-page-text ${m.sender === "ai" ? `${presentationClass(presentationMode)} ${streamingMsgId === m.id ? "is-writing" : ""}` : ""}`}>
+                              <div className="aura-ai-page-text">
                                 {!m.text && m.sender === "ai" ? (
                                   <div className="aura-ai-inline-thinking">
                                     <Sparkles size={14} className="text-[#C69A45]" />
@@ -1655,7 +1626,6 @@ export function AuraAIPage() {
                                     defaultChartStyle={mode === "panditji" ? panditPrefs.chartStyle : "auto"}
                                   />
                                 )}
-                                {m.sender === "ai" && presentationMode === "Diagram" && <AnswerDiagram text={m.text} />}
                               </div>
                               {m.sender === "ai" && m.text && (
                                 <div className="aura-ai-voice-row">
@@ -1945,8 +1915,6 @@ export function AuraAIPage() {
 
             {/* Input Bar */}
             <div className="aura-ai-page-input-area">
-              <ChatPresentationSelector value={presentationMode} onChange={setPresentationMode} />
-              <SketchPhotoTool mode={presentationMode} />
               <form
                 onSubmit={e => {
                   e.preventDefault();
@@ -2211,24 +2179,6 @@ export function AuraAIPage() {
           handleSend(promptText);
         }}
       />
-
-      {showVoiceCall && (
-        <PanditVoiceCall
-          onClose={() => {
-            setShowVoiceCall(false);
-            setMessages(auraChatStore.getMessages("panditji"));
-            setSavedPanditSessions(auraChatStore.getSavedSessions("panditji"));
-          }}
-          onSwitchToText={() => {
-            setShowVoiceCall(false);
-            setMode("panditji");
-            setMessages(auraChatStore.getMessages("panditji"));
-            setSavedPanditSessions(auraChatStore.getSavedSessions("panditji"));
-          }}
-          birthDetails={activeBirthDetails}
-          conversationId={conversationId}
-        />
-      )}
     </Shell>
   );
 }

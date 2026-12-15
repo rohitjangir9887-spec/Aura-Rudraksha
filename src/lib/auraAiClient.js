@@ -318,63 +318,6 @@ export const auraAiClient = {
   },
 
   // Send chat message to Aura AI (Streaming SSE enabled)
-  async getVoiceHistory(signal) {
-    try {
-      const token = await authClient.getToken();
-      const guestSessionId = auraChatStore.getGuestSessionId();
-      if (!token && !guestSessionId) return [];
-      const result = await fetch(`${API_BASE}/conversations?channel=voice&guestSessionId=${encodeURIComponent(guestSessionId || "")}`, {
-        headers: {
-          ...(guestSessionId ? { "X-Guest-Session-ID": guestSessionId } : {}),
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        signal
-      });
-      if (!result.ok) return [];
-      const payload = await result.json();
-      return Array.isArray(payload.data) ? payload.data : [];
-    } catch {
-      return [];
-    }
-  },
-
-  async saveVoiceCallSummary(conversationId, summary = {}) {
-    try {
-      if (!conversationId) return { success: false };
-      const token = await authClient.getToken();
-      const guestSessionId = auraChatStore.getGuestSessionId();
-      const res = await fetch(`${API_BASE}/conversations/${encodeURIComponent(conversationId)}/voice-summary`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(guestSessionId ? { "X-Guest-Session-ID": guestSessionId } : {}),
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify({ ...summary, guestSessionId })
-      });
-      return await res.json().catch(() => ({ success: res.ok }));
-    } catch {
-      return { success: false };
-    }
-  },
-
-  async clearUserMemories() {
-    try {
-      const token = await authClient.getToken();
-      const guestSessionId = auraChatStore.getGuestSessionId();
-      const res = await fetch(`${API_BASE}/memory?guestSessionId=${encodeURIComponent(guestSessionId || "")}`, {
-        method: "DELETE",
-        headers: {
-          ...(guestSessionId ? { "X-Guest-Session-ID": guestSessionId } : {}),
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        }
-      });
-      return await res.json().catch(() => ({ success: res.ok }));
-    } catch {
-      return { success: false };
-    }
-  },
-
   async sendMessageStream({
     message,
     conversationId,
@@ -389,8 +332,6 @@ export const auraAiClient = {
     isContinuation = false,
     continuationTail = "",
     panditPreferences = null,
-    voiceCall = false,
-    signal,
     onChunk,
     onStatus,
     onDone,
@@ -404,9 +345,6 @@ export const auraAiClient = {
     const thisSeq = ++activeStreamSeq;
     const thisController = new AbortController();
     activeStreamAbortController = thisController;
-    const cancel = () => thisController.abort();
-    if (signal?.aborted) cancel();
-    else signal?.addEventListener("abort", cancel, { once: true });
 
     const processLine = (line) => {
       if (thisController.signal.aborted || thisSeq !== activeStreamSeq) return;
@@ -485,7 +423,6 @@ export const auraAiClient = {
           isContinuation: Boolean(isContinuation),
           continuationTail: String(continuationTail || ""),
           panditPreferences: panditPreferences || null,
-          ...(voiceCall ? { voiceCall: true } : {}),
           stream: true
         })
       });
@@ -583,8 +520,7 @@ export const auraAiClient = {
               notesContext,
               isContinuation,
               continuationTail,
-              panditPreferences,
-              voiceCall
+              panditPreferences
             });
             if (fallbackRes && fallbackRes.text && fallbackRes.text.trim()) {
               finalData = fallbackRes;
@@ -706,9 +642,7 @@ export const auraAiClient = {
           notesContext,
           isContinuation,
           continuationTail,
-          panditPreferences,
-          voiceCall,
-          signal: thisController.signal
+          panditPreferences
         });
         if (recoveryRes && recoveryRes.text && recoveryRes.text.trim() && !recoveryRes.isStaticFallback) {
           if (onChunk && !thisController.signal.aborted && thisSeq === activeStreamSeq) {
@@ -736,7 +670,6 @@ export const auraAiClient = {
 
       const fallbackResult = {
         text: errorText,
-        isStaticFallback: true,
         products: finalData?.products || [],
         coupons: finalData?.coupons || [],
         kundali: preservedKundali,
@@ -747,7 +680,6 @@ export const auraAiClient = {
       if (onDone) onDone(fallbackResult);
       return fallbackResult;
     } finally {
-      signal?.removeEventListener("abort", cancel);
       if (activeStreamAbortController === thisController) {
         activeStreamAbortController = null;
       }
@@ -768,16 +700,13 @@ export const auraAiClient = {
     notesContext = "",
     isContinuation = false,
     continuationTail = "",
-    panditPreferences = null,
-    voiceCall = false,
-    signal
+    panditPreferences = null
   }) {
     try {
       const token = await authClient.getToken();
       const guestSessionId = auraChatStore.getGuestSessionId();
       const res = await fetch(`${API_BASE}/chat`, {
         method: "POST",
-        signal,
         headers: {
           "Content-Type": "application/json",
           "X-Guest-Session-ID": guestSessionId,
@@ -797,8 +726,7 @@ export const auraAiClient = {
           notesContext,
           isContinuation: Boolean(isContinuation),
           continuationTail: String(continuationTail || ""),
-          panditPreferences: panditPreferences || null,
-          ...(voiceCall ? { voiceCall: true } : {})
+          panditPreferences: panditPreferences || null
         })
       });
 
@@ -828,7 +756,6 @@ export const auraAiClient = {
       }
       return parseAuraAiPayload(data.data || data);
     } catch (err) {
-      if (signal?.aborted) return null;
       console.warn("Aura AI API notice:", err?.message || err);
       return {
         text: `Aura AI abhi temporarily unavailable hai. 🙏\nAap hamari customer support team se directly contact kar sakte hain:\n\n📞 **Phone / WhatsApp:** +91 9672996531\n✉️ **Email:** aurarudrakshaofficial@gmail.com`,

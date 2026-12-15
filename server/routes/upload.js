@@ -371,7 +371,7 @@ router.post("/pcloud/disconnect", requireAdmin, async (req, res) => {
  * GET /api/upload/pcloud/status
  * Returns pCloud account connection status, quota, and storage statistics
  */
-router.get("/pcloud/status", requireAdmin, async (req, res) => {
+router.get("/pcloud/status", async (req, res) => {
   try {
     const status = await getPcloudStatus();
     let mediaCount = 0;
@@ -490,7 +490,7 @@ router.post("/pcloud/upload", requireAdmin, async (req, res) => {
  * GET /api/upload/imagekit/status
  * Returns ImageKit connection status and storage statistics
  */
-router.get("/imagekit/status", requireAdmin, async (req, res) => {
+router.get("/imagekit/status", async (req, res) => {
   try {
     const status = await getImagekitStatus();
     let mediaCount = 0;
@@ -726,7 +726,7 @@ router.delete("/media/:id", requireAdmin, async (req, res) => {
  * GET /api/upload/stats
  * Returns real counts of media stored in MongoDB
  */
-router.get("/stats", requireAdmin, async (req, res) => {
+router.get("/stats", async (req, res) => {
   try {
     if (!isDbConnected()) {
       return res.json({

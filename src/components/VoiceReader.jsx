@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Volume2, Square, Loader2, Sparkles } from 'lucide-react';
-import { KokoroReadButton } from './KokoroReadButton';
 
 // Number to Hindi words mapping for sacred Rudraksha and Vedic numbers
 const HINDI_NUMBERS = {
@@ -337,16 +336,15 @@ export function VoiceReader({ text }) {
     };
 
     updateVoices();
-    window.speechSynthesis.addEventListener?.('voiceschanged', updateVoices);
+    if (window.speechSynthesis.onvoiceschanged !== undefined) {
+      window.speechSynthesis.onvoiceschanged = updateVoices;
+    }
 
     // Fallback poll for slow voice loading in Chrome / Android
     const retryTimer = setTimeout(updateVoices, 400);
 
-    window.addEventListener("aura:stop-reader", stopSpeaking);
     return () => {
-      window.removeEventListener("aura:stop-reader", stopSpeaking);
       clearTimeout(retryTimer);
-      window.speechSynthesis.removeEventListener?.("voiceschanged", updateVoices);
       stopSpeaking();
     };
   }, []);
@@ -367,9 +365,16 @@ export function VoiceReader({ text }) {
       keepAliveTimerRef.current = null;
     }
 
-    if (activeUtteranceRef.current && window.__auraActiveUtterance === activeUtteranceRef.current) {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch (e) {
+        // ignore
+      }
+    }
+
+    if (typeof window !== 'undefined') {
       window.__auraActiveUtterance = null;
-      window.speechSynthesis?.cancel();
     }
     activeUtteranceRef.current = null;
     chunksRef.current = [];
@@ -379,7 +384,7 @@ export function VoiceReader({ text }) {
     setIsLoading(false);
   };
 
-  const handlePlayStop = (event) => {
+  const handlePlayStop = () => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
     if (isPlaying || isLoading) {
@@ -387,7 +392,6 @@ export function VoiceReader({ text }) {
       return;
     }
 
-    if (event) window.dispatchEvent(new Event("aura:stop-reader"));
     const normalizedText = cleanAndNormalizeTextForTTS(text);
     if (!normalizedText) return;
 
@@ -534,11 +538,11 @@ export function VoiceReader({ text }) {
     }, 60);
   };
 
-  if (!isSupported && (!window.AudioContext || !window.Worker)) return null;
+  if (!isSupported) return null;
 
   return (
-    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-      {isSupported && <button
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+      <button
         type="button"
         onClick={handlePlayStop}
         style={{
@@ -590,8 +594,7 @@ export function VoiceReader({ text }) {
             <span>पंडित जी से सुनें</span>
           </>
         )}
-      </button>}
-      <KokoroReadButton text={cleanAndNormalizeTextForTTS(text)} onBrowserFallback={() => handlePlayStop()} />
+      </button>
 
       {isPlaying && (
         <span style={{ fontSize: '11px', color: '#b45309', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>

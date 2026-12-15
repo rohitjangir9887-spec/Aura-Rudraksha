@@ -1,6 +1,4 @@
 import express from "express";
-import { rateLimit } from "../middleware/rateLimit.js";
-import { drawAura } from "../controllers/drawingController.js";
 import {
   chatAuraAI,
   adminChatAuraAI,
@@ -26,9 +24,7 @@ import {
   getPublicTrendsEndpoint,
   calculateKundaliMilanEndpoint,
   calculateNumerologyEndpoint,
-  getDailyPanchangEndpoint,
-  saveVoiceCallSummaryEndpoint,
-  clearUserMemoryEndpoint
+  getDailyPanchangEndpoint
 } from "../controllers/auraAiController.js";
 import {
   handleAdminAgentChat,
@@ -54,7 +50,6 @@ const router = express.Router();
 
 // User & Public endpoints
 router.post("/chat", optionalAuth, chatAuraAI);
-router.post("/drawing", rateLimit({ prefix: "drawing", max: 8 }), optionalAuth, drawAura);
 router.post("/kundali", optionalAuth, calculateKundaliEndpoint);
 router.post("/kundali-milan", optionalAuth, calculateKundaliMilanEndpoint);
 router.post("/numerology", optionalAuth, calculateNumerologyEndpoint);
@@ -62,7 +57,6 @@ router.get("/panchang", optionalAuth, getDailyPanchangEndpoint);
 router.get("/notes", optionalAuth, getUserNotesEndpoint);
 router.post("/notes", optionalAuth, setUserNoteEndpoint);
 router.delete("/notes/:key", optionalAuth, deleteUserNoteEndpoint);
-router.delete("/memory", optionalAuth, clearUserMemoryEndpoint);
 router.post("/generate-description", optionalAuth, generateProductDescription);
 router.post("/generate-keywords", optionalAuth, generateProductKeywords);
 router.post("/track", optionalAuth, trackAuraAIAction);
@@ -70,7 +64,6 @@ router.get("/settings", getAuraAISettings);
 router.get("/public-trends", getPublicTrendsEndpoint);
 router.get("/conversations", optionalAuth, getAuraAIConversations);
 router.get("/conversations/:id", optionalAuth, getAuraAIConversationById);
-router.post("/conversations/:id/voice-summary", optionalAuth, saveVoiceCallSummaryEndpoint);
 router.delete("/conversations/:id", optionalAuth, deleteAuraAIConversation);
 
 // Admin Autonomous Agent & Command Center endpoints (Strictly Protected by requireAdmin)

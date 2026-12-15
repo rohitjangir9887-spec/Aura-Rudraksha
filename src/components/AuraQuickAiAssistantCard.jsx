@@ -7,10 +7,8 @@ import {
   Tag,
   ChevronRight,
   Sparkles,
-  Gift,
-  Phone
+  Gift
 } from "lucide-react";
-import { auraChatStore } from "../lib/auraChatStore";
 
 const ASSISTANCE_ROWS = [
   {
@@ -73,20 +71,11 @@ const QUICK_SUGGESTION_CHIPS = [
   }
 ];
 
-export function AuraQuickAiAssistantCard({ onSendPrompt, onStartVoiceCall }) {
+export function AuraQuickAiAssistantCard({ onSendPrompt }) {
   const handleSelect = (e, prompt) => {
     e.stopPropagation();
     if (typeof onSendPrompt === "function") {
       onSendPrompt(prompt);
-    }
-  };
-
-  const handleCallClick = (e) => {
-    e.stopPropagation();
-    if (typeof onStartVoiceCall === "function") {
-      onStartVoiceCall();
-    } else {
-      auraChatStore.triggerChat("", "panditji", { voiceCall: true });
     }
   };
 
@@ -98,19 +87,10 @@ export function AuraQuickAiAssistantCard({ onSendPrompt, onStartVoiceCall }) {
           <span className="aura-quick-assist-head-icon" aria-hidden="true">
             <Sparkles size={14} strokeWidth={2.2} />
           </span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0">
             <h4 className="aura-quick-assist-title">मैं आपकी कैसे सहायता कर सकता हूँ?</h4>
             <p className="aura-quick-assist-subtitle">असली रुद्राक्ष, वैदिक परामर्श व ऑर्डर सहायता</p>
           </div>
-          <button
-            type="button"
-            onClick={handleCallClick}
-            className="aura-quick-call-cta"
-            aria-label="पंडितजी से बात करें"
-          >
-            <Phone size={13} strokeWidth={2.3} aria-hidden="true" />
-            <span>पंडितजी से बात करें</span>
-          </button>
         </div>
 
         <div className="aura-quick-assist-list">

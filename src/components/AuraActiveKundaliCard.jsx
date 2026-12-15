@@ -68,7 +68,6 @@ export function AuraActiveKundaliCard({
             onClick={onEdit}
             className="aura-active-kundali-btn aura-active-kundali-btn-edit"
             title="जन्म विवरण बदलें (Change)"
-            aria-label="जन्म विवरण बदलें"
           >
             <Pencil size={11} strokeWidth={2.2} aria-hidden="true" />
             <span>बदलें</span>
@@ -78,7 +77,6 @@ export function AuraActiveKundaliCard({
             onClick={onDelete}
             className="aura-active-kundali-btn aura-active-kundali-btn-del"
             title="सक्रिय कुंडली हटाएं (Delete)"
-            aria-label="सक्रिय कुंडली हटाएं"
           >
             <Trash2 size={11} strokeWidth={2.2} aria-hidden="true" />
             <span>हटाएं</span>
