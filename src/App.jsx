@@ -28,7 +28,6 @@ const Account = lazy(() => import("./pages/account/Account").then(m => ({ defaul
 const Profile = lazy(() => import("./pages/account/Profile").then(m => ({ default: m.Profile })));
 const Orders = lazy(() => import("./pages/account/Orders").then(m => ({ default: m.Orders })));
 const OrderDetail = lazy(() => import("./pages/account/OrderDetail").then(m => ({ default: m.OrderDetail })));
-const AuraAIPage = lazy(() => import("./pages/AuraAIPage").then(m => ({ default: m.AuraAIPage })));
 const AboutUs = lazy(() => import("./pages/AboutUs").then(m => ({ default: m.AboutUs })));
 const TrackOrder = lazy(() => import("./pages/TrackOrder").then(m => ({ default: m.TrackOrder })));
 const CategoriesPage = lazy(() => import("./pages/CategoriesPage").then(m => ({ default: m.CategoriesPage })));
@@ -189,7 +188,7 @@ export function App() {
           <Route path="/categories" element={<CategoriesPage />} />
           <Route path="/wholesale" element={<Wholesale />} />
           <Route path="/contact" element={<ContactUs />} />
-          <Route path="/aura-ai" element={<AuraAIPage />} />
+          <Route path="/aura-ai" element={<AuraAIFloating dedicated />} />
           <Route path="/mobile-design" element={<MobileDesignPage />} />
 
           {/* Sacred Rudraksha Beads & Category Landings */}
@@ -283,7 +282,7 @@ export function App() {
         </PageTransition>
       </Suspense>
       </ErrorBoundary>
-      {mountAIWidget && (
+      {mountAIWidget && !/^\/aura-ai\/?$/i.test(location.pathname) && (
         <ErrorBoundary 
           isolate 
           fallback={({ retry }) => (

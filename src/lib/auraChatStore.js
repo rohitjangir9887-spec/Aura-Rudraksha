@@ -1049,13 +1049,14 @@ export const auraChatStore = {
       mode,
       prompt: String(prompt || ""),
       startNewChat: Boolean(options?.startNewChat),
+      fullWindow: options.fullWindow,
       createdAt: Date.now()
     };
     try {
       window.dispatchEvent(new Event("aura:open-ai"));
       window.dispatchEvent(
         new CustomEvent("aura_ai_trigger_chat", {
-          detail: { mode, prompt, startNewChat: Boolean(options?.startNewChat) }
+          detail: _pendingTrigger
         })
       );
       window.dispatchEvent(new CustomEvent("aura_ai_open_change", { detail: true }));

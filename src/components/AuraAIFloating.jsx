@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { 
   Sparkles, 
   X, 
@@ -54,10 +54,11 @@ import { PANDIT_ASTROLOGY_QUICK_TOPICS } from "./AuraPanditWorkspacePanel";
 import "./AuraAIFloating.css";
 
 
-export function AuraAIFloating() {
+export function AuraAIFloating({ dedicated = false }) {
   const location = useLocation();
-  const [isOpenState, setIsOpenState] = useState(() => auraChatStore.isFloatingOpen());
-  const [isFullWindow, setIsFullWindow] = useState(false);
+  const navigate = useNavigate();
+  const [isOpenState, setIsOpenState] = useState(() => dedicated || auraChatStore.isFloatingOpen());
+  const [isFullWindow, setIsFullWindow] = useState(dedicated);
   const [isDismissed, setIsDismissed] = useState(() => auraChatStore.isFloatingDismissed());
   const [showUndoToast, setShowUndoToast] = useState(false);
   const [settings, setSettings] = useState({ enabled: true, showFloatingButton: true });
@@ -532,6 +533,7 @@ export function AuraAIFloating() {
   // Auto-close AI assistant and remove background modal/overlay on URL changes
   const prevLocationRef = useRef(location.pathname + location.search);
   useEffect(() => {
+    if (dedicated) return;
     const currentLocation = location.pathname + location.search;
     if (prevLocationRef.current !== currentLocation) {
       prevLocationRef.current = currentLocation;
@@ -547,7 +549,7 @@ export function AuraAIFloating() {
       setOrderModalProduct(null);
       unlockScreenAndTouch();
     }
-  }, [location.pathname, location.search, unlockScreenAndTouch, stopBackgroundAiExecution]);
+  }, [dedicated, location.pathname, location.search, unlockScreenAndTouch, stopBackgroundAiExecution]);
 
   // Dedicated clean close handler - stops any active background AI stream immediately so UI never hangs
   const handleCloseChat = useCallback((e) => {
@@ -575,7 +577,8 @@ export function AuraAIFloating() {
     setShowBirthForm(false);
     setOrderModalProduct(null);
     unlockScreenAndTouch();
-  }, [unlockScreenAndTouch, stopBackgroundAiExecution]);
+    if (dedicated) navigate("/", { replace: true });
+  }, [dedicated, navigate, unlockScreenAndTouch, stopBackgroundAiExecution]);
 
   // Ensure all streams and timers abort cleanly if floating assistant unmounts
   useEffect(() => {
@@ -592,24 +595,16 @@ export function AuraAIFloating() {
       return;
     }
 
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        handleCloseChat();
-      }
-    };
-
     const handlePopState = () => {
       handleCloseChat();
     };
 
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("popstate", handlePopState);
+    if (!dedicated) window.addEventListener("popstate", handlePopState);
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("popstate", handlePopState);
       unlockScreenAndTouch();
     };
-  }, [isOpen, handleCloseChat, unlockScreenAndTouch]);
+  }, [dedicated, isOpen, handleCloseChat, unlockScreenAndTouch]);
 
   // When chat window is open in full-window modal, clicking outside the window on the website closes it
   useEffect(() => {
@@ -807,7 +802,8 @@ export function AuraAIFloating() {
       const target = detail.mode
         || (prompt && (prompt.includes("पंडित") || prompt.includes("Pandit") || prompt.includes("kundli") || prompt.includes("कुंडली")) ? "panditji" : null);
       if (target && target !== mode) {
-        skipNextModeResetRef.current = true;
+        stopBackgroundAiExecution();
+        setMessages(auraChatStore.getMessages(target));
         setMode(target);
       }
       if (typeof detail.fullWindow === "boolean") {
@@ -824,7 +820,10 @@ export function AuraAIFloating() {
       }
     };
 
-    const handleTriggerChat = (e) => runTriggerPayload(e.detail);
+    const handleTriggerChat = (e) => {
+      auraChatStore.consumePendingTrigger();
+      runTriggerPayload(e.detail);
+    };
     window.addEventListener("aura_ai_trigger_chat", handleTriggerChat);
 
     // Consume queued trigger fired before AuraAIFloating finished lazy-mounting
@@ -848,7 +847,7 @@ export function AuraAIFloating() {
         clearInterval(timerRef.current);
       }
     };
-  }, [mode, setIsOpen]);
+  }, [mode, setIsOpen, stopBackgroundAiExecution]);
 
   // Scroll message area only when window first opens so existing history is visible
   useEffect(() => {
@@ -861,9 +860,17 @@ export function AuraAIFloating() {
   // Keyboard Escape listener to close floating window or modal
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.defaultPrevented && !e.target?.closest?.("dialog[open]")) {
         if (orderModalProduct) {
           setOrderModalProduct(null);
+        } else if (showSavedKundaliModal) {
+          setShowSavedKundaliModal(false);
+        } else if (showChatHistoryModal) {
+          setShowChatHistoryModal(false);
+        } else if (showNotepad) {
+          setShowNotepad(false);
+        } else if (showVedicToolsModal) {
+          setShowVedicToolsModal(false);
         } else if (isOpen) {
           handleCloseChat();
         }
@@ -871,7 +878,7 @@ export function AuraAIFloating() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, orderModalProduct, handleCloseChat]);
+  }, [isOpen, orderModalProduct, showSavedKundaliModal, showChatHistoryModal, showNotepad, showVedicToolsModal, handleCloseChat]);
 
   const path = (location.pathname || "").toLowerCase();
   const isAdminPage = path.startsWith("/admin");
@@ -880,7 +887,7 @@ export function AuraAIFloating() {
   const isAiEnabled = settings?.enabled !== false;
   const isFloatingVisible = settings?.showFloatingButton !== false;
 
-  if (!isAiEnabled || isAdminPage || isDedicatedAiPage) {
+  if (!isAiEnabled || isAdminPage || (isDedicatedAiPage && !dedicated)) {
     return null;
   }
 
@@ -1753,7 +1760,7 @@ export function AuraAIFloating() {
       )}
 
       {/* Non-blocking backdrop outside AnimatePresence so exit animation never traps page touch/scroll */}
-      {isOpen && isFullWindow && (
+      {isOpen && (isFullWindow || dedicated) && (
         <div
           key="aura-ai-backdrop-overlay"
           className="aura-ai-floating-backdrop aura-ai-backdrop-full"
@@ -1770,7 +1777,7 @@ export function AuraAIFloating() {
       {isOpen && (
         <div
           key="aura-ai-floating-window-container"
-          className={`aura-ai-floating-container aura-instant-window-in ${isFullWindow ? "aura-ai-floating-container-full" : ""}`}
+          className={`aura-ai-floating-container aura-instant-window-in ${isFullWindow || dedicated ? "aura-ai-floating-container-full" : ""}`}
           style={{ pointerEvents: "none" }}
         >
             <div
