@@ -4010,7 +4010,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
         aiResponse: safeFinalStreamedText
       }).catch(() => {});
 
-      // Background Conversation Save
+      // Save before ending the serverless response so the conversation persists.
       const userMsgObj = {
         id: `msg_${Date.now()}_u`,
         sender: "user",
@@ -4029,7 +4029,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       };
 
       if (isDbConnected()) {
-        AuraAIConversation.findOneAndUpdate(
+        await AuraAIConversation.findOneAndUpdate(
           { $or: [{ id: targetConversationId }, { conversationId: targetConversationId }] },
           {
             $setOnInsert: {
@@ -4051,8 +4051,8 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
               ...(calculatedKundaliData ? { authoritativeKundali: calculatedKundaliData } : {})
             }
           },
-          { upsert: true }
-        ).catch(() => {});
+          { upsert: true, maxTimeMS: 2500 }
+        ).catch(err => console.warn("[Aura AI] Conversation save warning:", err?.message));
       }
 
       if (!clientDisconnected) {
