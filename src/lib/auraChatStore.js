@@ -310,7 +310,6 @@ export const auraChatStore = {
       const existingMatch = profile.id ? existingList.find(k => k.id === profile.id) : null;
 
       const newProf = {
-        ...(existingMatch || {}),
         id: profile.id || existingMatch?.id || `prof_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         name: cleanName,
         dob: cleanDob,
@@ -331,8 +330,7 @@ export const auraChatStore = {
       localStorage.setItem(kundaliKey, JSON.stringify(updated));
 
       const currentActive = this.getVerifiedBirthDetails();
-      if (!currentActive || currentActive.id === newProf.id ||
-          (!currentActive.id && currentActive.dob === newProf.dob && this.cleanKundaliName(currentActive.name || "").toLowerCase() === cleanName.toLowerCase())) {
+      if (!currentActive || currentActive.id === newProf.id || currentActive.dob === newProf.dob) {
         localStorage.setItem(`aura_ai_birth_details_${uid}`, JSON.stringify(newProf));
         window.dispatchEvent(new CustomEvent("aura_ai_birth_details_updated", { detail: { uid, details: newProf } }));
       }
@@ -1045,18 +1043,19 @@ export const auraChatStore = {
     this.setMode(mode);
     this.setFloatingDismissed(false);
     this.setFloatingOpen(true);
-    _pendingTrigger = {
+    const trigger = {
       mode,
       prompt: String(prompt || ""),
+      voiceCall: Boolean(options?.voiceCall),
       startNewChat: Boolean(options?.startNewChat),
-      fullWindow: options.fullWindow,
       createdAt: Date.now()
     };
+    _pendingTrigger = trigger;
     try {
       window.dispatchEvent(new Event("aura:open-ai"));
       window.dispatchEvent(
         new CustomEvent("aura_ai_trigger_chat", {
-          detail: _pendingTrigger
+          detail: trigger
         })
       );
       window.dispatchEvent(new CustomEvent("aura_ai_open_change", { detail: true }));

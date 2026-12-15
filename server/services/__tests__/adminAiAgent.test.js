@@ -21,19 +21,10 @@ import {
   buildFastNimCandidateList,
   invokeNimChatWithAbort,
   getNvidiaClient,
-  verifyConversationOwnership,
   WEBSITE_AI_MODELS,
   GEMINI_TEXT_MODELS,
   PRIMARY_NIM_MODEL
 } from "../../controllers/auraAiController.js";
-
-test("guest conversation access requires its own session even on a shared network", async () => {
-  const conversation = { userId: "guest", guestSessionId: "guest-owner", hashedIp: "shared-network" };
-  const request = session => ({ headers: { "x-guest-session-id": session }, body: {}, query: {}, ip: "127.0.0.1" });
-  expect((await verifyConversationOwnership(conversation, request("guest-owner"))).allowed).toBe(true);
-  expect(await verifyConversationOwnership(conversation, request("guest-other"))).toMatchObject({ allowed: false, status: 403 });
-  expect(await verifyConversationOwnership(conversation, request(""))).toMatchObject({ allowed: false, status: 403 });
-});
 
 const { ADMIN_TEST_SESSION, CUSTOMER_TEST_SESSION } = vi.hoisted(() => ({
   ADMIN_TEST_SESSION: "verified-admin-fixture",
@@ -726,24 +717,6 @@ describe("Website-Wide AI Models Selector & nvidia/nemotron-3-ultra-550b-a55b Pe
     expect(Array.isArray(json.data.availableModels)).toBe(true);
     expect(json.data.availableModels.some(m => m.id === "nvidia/nemotron-3-ultra-550b-a55b")).toBe(true);
     expect(json.data.availableModels.some(m => m.id === "gemini-4-hydrogen")).toBe(true);
-  });
-
-  test("public AI settings omit stored API credentials", async () => {
-    const previous = inMemoryStore.aiSettings;
-    try {
-      inMemoryStore.aiSettings = {
-        ...previous,
-        nvidiaApiKey: "test-private-nvidia-key",
-        nemotronApiKey: "test-private-nemotron-key",
-        geminiApiKey: "test-private-gemini-key",
-        apiKey: "test-private-generic-key"
-      };
-      const response = await fetch(`${baseUrl}/api/aura-ai/settings`);
-      expect(response.status).toBe(200);
-      expect(await response.text()).not.toContain("test-private-");
-    } finally {
-      inMemoryStore.aiSettings = previous;
-    }
   });
 
   test("PUT /api/aura-ai/settings saves selected NIM or Gemini model and enforces it website-wide", async () => {

@@ -51,8 +51,8 @@ import { optionalAuth, requireAdmin } from "../middleware/auth.js";
 const router = express.Router();
 
 // User & Public endpoints
-router.post("/drawing", rateLimit({ prefix: "drawing", max: 8 }), optionalAuth, drawAura);
 router.post("/chat", optionalAuth, chatAuraAI);
+router.post("/drawing", rateLimit({ prefix: "drawing", max: 8 }), optionalAuth, drawAura);
 router.post("/kundali", optionalAuth, calculateKundaliEndpoint);
 router.post("/kundali-milan", optionalAuth, calculateKundaliMilanEndpoint);
 router.post("/numerology", optionalAuth, calculateNumerologyEndpoint);

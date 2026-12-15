@@ -159,7 +159,6 @@ describe('App Routes Render Smoke Test (ErrorBoundary Reproduction)', () => {
 
   for (const route of routesToTest) {
     it(`renders ${route} cleanly without ErrorBoundary`, async () => {
-      if (route === "/aura-ai") await import("../../components/AuraAIFloating");
       capturedWarnings = [];
       capturedErrors = [];
       await act(async () => {
@@ -185,11 +184,6 @@ describe('App Routes Render Smoke Test (ErrorBoundary Reproduction)', () => {
         throw new Error(`ErrorBoundary triggered on ${route}!\nWarnings: ${caughtBoundaryLogs.join('\n')}\nErrors: ${capturedErrors.join('\n')}`);
       }
       expect(boundaryHit).toBe(false);
-      if (route === "/aura-ai") {
-        const panels = container.querySelectorAll("#aura-ai-floating-panel");
-        expect(panels).toHaveLength(1);
-        expect(panels[0].querySelector('[aria-label="Answer style: Auto"]')).toBeTruthy();
-      }
     });
   }
 

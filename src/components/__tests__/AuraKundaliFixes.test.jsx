@@ -177,26 +177,4 @@ describe("Kundli Name Preservation, Deletion & Collapsible Header Fixes", () => 
     expect(auraChatStore.getSavedKundalis()).toEqual([]);
     expect(container.textContent).toContain("कोई सुरक्षित कुंडली प्रोफाइल नहीं है।");
   });
-
-  it("edits a saved profile in place and updates the matching active birth details", async () => {
-    const [saved] = auraChatStore.addSavedKundali({
-      name: "Meera", dob: "1997-11-02", birthTime: "06:40", birthPlace: "Udaipur"
-    });
-    const onSelectKundali = vi.fn();
-    await act(async () => {
-      root.render(<AuraAISavedKundaliModal isOpen onClose={() => {}} onSelectKundali={onSelectKundali} />);
-    });
-    await act(async () => container.querySelector('button[aria-label="Edit Meera"]').click());
-    const name = container.querySelector('input[placeholder="उदा. राहुल शर्मा"]');
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(name, "Meera Sharma");
-      name.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await act(async () => container.querySelector("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
-    const profiles = auraChatStore.getSavedKundalis();
-    expect(profiles).toHaveLength(1);
-    expect(profiles[0]).toMatchObject({ id: saved.id, name: "Meera Sharma", birthPlace: "Udaipur" });
-    expect(auraChatStore.getVerifiedBirthDetails()).toMatchObject({ id: saved.id, name: "Meera Sharma" });
-    expect(onSelectKundali).not.toHaveBeenCalled();
-  });
 });

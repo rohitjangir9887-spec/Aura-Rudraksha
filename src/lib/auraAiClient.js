@@ -318,6 +318,17 @@ export const auraAiClient = {
   },
 
   // Send chat message to Aura AI (Streaming SSE enabled)
+  async getVoiceHistory(signal) {
+    const token = await authClient.getToken();
+    if (!token) return [];
+    const result = await fetch(`${API_BASE}/conversations?channel=voice`, {
+      headers: { Authorization: `Bearer ${token}` }, signal
+    });
+    if (!result.ok) return [];
+    const payload = await result.json();
+    return Array.isArray(payload.data) ? payload.data : [];
+  },
+
   async sendMessageStream({
     message,
     conversationId,
@@ -332,6 +343,8 @@ export const auraAiClient = {
     isContinuation = false,
     continuationTail = "",
     panditPreferences = null,
+    voiceCall = false,
+    signal,
     onChunk,
     onStatus,
     onDone,
@@ -345,6 +358,9 @@ export const auraAiClient = {
     const thisSeq = ++activeStreamSeq;
     const thisController = new AbortController();
     activeStreamAbortController = thisController;
+    const cancel = () => thisController.abort();
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener("abort", cancel, { once: true });
 
     const processLine = (line) => {
       if (thisController.signal.aborted || thisSeq !== activeStreamSeq) return;
@@ -423,6 +439,7 @@ export const auraAiClient = {
           isContinuation: Boolean(isContinuation),
           continuationTail: String(continuationTail || ""),
           panditPreferences: panditPreferences || null,
+          ...(voiceCall ? { voiceCall: true } : {}),
           stream: true
         })
       });
@@ -642,7 +659,9 @@ export const auraAiClient = {
           notesContext,
           isContinuation,
           continuationTail,
-          panditPreferences
+          panditPreferences,
+          voiceCall,
+          signal: thisController.signal
         });
         if (recoveryRes && recoveryRes.text && recoveryRes.text.trim() && !recoveryRes.isStaticFallback) {
           if (onChunk && !thisController.signal.aborted && thisSeq === activeStreamSeq) {
@@ -670,6 +689,7 @@ export const auraAiClient = {
 
       const fallbackResult = {
         text: errorText,
+        isStaticFallback: true,
         products: finalData?.products || [],
         coupons: finalData?.coupons || [],
         kundali: preservedKundali,
@@ -680,6 +700,7 @@ export const auraAiClient = {
       if (onDone) onDone(fallbackResult);
       return fallbackResult;
     } finally {
+      signal?.removeEventListener("abort", cancel);
       if (activeStreamAbortController === thisController) {
         activeStreamAbortController = null;
       }
@@ -700,13 +721,16 @@ export const auraAiClient = {
     notesContext = "",
     isContinuation = false,
     continuationTail = "",
-    panditPreferences = null
+    panditPreferences = null,
+    voiceCall = false,
+    signal
   }) {
     try {
       const token = await authClient.getToken();
       const guestSessionId = auraChatStore.getGuestSessionId();
       const res = await fetch(`${API_BASE}/chat`, {
         method: "POST",
+        signal,
         headers: {
           "Content-Type": "application/json",
           "X-Guest-Session-ID": guestSessionId,
@@ -726,7 +750,8 @@ export const auraAiClient = {
           notesContext,
           isContinuation: Boolean(isContinuation),
           continuationTail: String(continuationTail || ""),
-          panditPreferences: panditPreferences || null
+          panditPreferences: panditPreferences || null,
+          ...(voiceCall ? { voiceCall: true } : {})
         })
       });
 
@@ -756,6 +781,7 @@ export const auraAiClient = {
       }
       return parseAuraAiPayload(data.data || data);
     } catch (err) {
+      if (signal?.aborted) return null;
       console.warn("Aura AI API notice:", err?.message || err);
       return {
         text: `Aura AI abhi temporarily unavailable hai. 🙏\nAap hamari customer support team se directly contact kar sakte hain:\n\n📞 **Phone / WhatsApp:** +91 9672996531\n✉️ **Email:** aurarudrakshaofficial@gmail.com`,

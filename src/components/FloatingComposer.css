@@ -115,8 +115,7 @@
 .aura-photo-modal section { height: calc(100% - 56px); overflow: auto; overscroll-behavior: contain; }
 .aura-photo-modal img { display: block; object-fit: contain; max-width: none; margin: auto; }
 @container (max-width: 335px) {
-  .aura-style-picker > button span { max-width: 46px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .aura-style-picker > button svg:first-child { display: none; }
+  .aura-style-picker > button span { display: none; }
   .aura-style-picker > button { gap: 2px; }
 }
 @media (prefers-reduced-motion: no-preference) {

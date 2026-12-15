@@ -113,7 +113,7 @@
   .aura-tools-popup { top: 38px; }
 }
 
-.aura-shortcuts-row svg { width: 14px; height: 14px; }
+.aura-shortcuts-row svg { width: 13px; height: 13px; }
 .aura-shortcuts-prefs label { min-height: 29px; padding-block: 2px; }
 
 .aura-shortcuts-row .aura-shortcut-glyph {
@@ -147,14 +147,6 @@
 .aura-tools-popup :is(button, summary):focus-visible {
   outline: 2px solid #a86218;
   outline-offset: 2px;
-}
-
-@media (max-width: 430px) {
-  .aura-floating-design .aura-shortcuts { padding: 0 5px 2px; }
-  .aura-shortcuts-row { gap: 0; }
-  .aura-shortcuts-row button { min-height: 40px; font-size: 10px; gap: 2px; }
-  .aura-shortcuts-row .aura-shortcut-glyph { width: 18px; height: 18px; }
-  .aura-shortcuts-prefs label { min-height: 30px; font-size: 10px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .aura-shortcuts-row button:hover .aura-shortcut-glyph { transform: translateY(-1px); }

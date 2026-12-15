@@ -7,8 +7,7 @@ import {
   ChevronDown,
   MessageSquare,
   SlidersHorizontal,
-  PieChart,
-  Wrench
+  PieChart
 } from "lucide-react";
 
 export const PANDIT_ASTROLOGY_QUICK_TOPICS = [
@@ -31,7 +30,6 @@ export const PANDIT_ASTROLOGY_QUICK_TOPICS = [
 ];
 
 export function AuraPanditWorkspacePanel({
-  compact = false,
   conversationId,
   savedSessions = [],
   onNewChat,
@@ -86,7 +84,7 @@ export function AuraPanditWorkspacePanel({
           className="aura-pandit-ctrl-btn aura-pandit-ctrl-btn-primary"
         >
           <Plus size={13} strokeWidth={2.3} aria-hidden="true" />
-          <span>{compact ? "New" : "New Chat"}</span>
+          <span>New Chat</span>
         </button>
 
         <button
@@ -98,7 +96,7 @@ export function AuraPanditWorkspacePanel({
           className="aura-pandit-ctrl-btn"
         >
           <FileText size={13} strokeWidth={2.1} aria-hidden="true" />
-          <span>{compact ? "Kundli" : "Kundli Form"}</span>
+          <span>Kundli Form</span>
         </button>
 
         <button
@@ -110,10 +108,10 @@ export function AuraPanditWorkspacePanel({
           className="aura-pandit-ctrl-btn"
         >
           <Bookmark size={13} strokeWidth={2.1} aria-hidden="true" />
-          <span>{compact ? "Saved" : "Saved Kundalis"}</span>
+          <span>Saved Kundalis</span>
         </button>
 
-        {!compact && <button
+        <button
           type="button"
           onClick={() => {
             setShowOptions(false);
@@ -123,15 +121,7 @@ export function AuraPanditWorkspacePanel({
         >
           <History size={13} strokeWidth={2.1} aria-hidden="true" />
           <span>History</span>
-        </button>}
-        {compact && <>
-          <button type="button" onClick={() => onOpenVedicTools?.("milan")} className="aura-pandit-ctrl-btn">
-            <Wrench size={14} aria-hidden="true" /><span>Tools</span>
-          </button>
-          <button type="button" onClick={() => onOpenNotes?.()} className="aura-pandit-ctrl-btn">
-            <FileText size={14} aria-hidden="true" /><span>Notes</span>
-          </button>
-        </>}
+        </button>
       </div>
 
       {/* Collapsible Settings & Chat Options Summary Trigger */}

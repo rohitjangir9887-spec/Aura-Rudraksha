@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Bookmark, X, Trash2, Plus, User, Calendar, Clock, MapPin, Sparkles, Check, Pencil } from "lucide-react";
+import { Bookmark, X, Trash2, Plus, User, Calendar, Clock, MapPin, Sparkles, Check } from "lucide-react";
 import { auraChatStore } from "../lib/auraChatStore";
 import { emitToast } from "../context/ToastContext";
 
 export function AuraAISavedKundaliModal({ isOpen, onClose, onSelectKundali, onSelectProfile, onProfilesUpdated }) {
   const [profiles, setProfiles] = useState([]);
   const [showAddForm, setShowAddForm] = useState(false);
-  const [editingProfile, setEditingProfile] = useState(null);
   const [formData, setFormData] = useState({
     name: "",
     dob: "",
@@ -28,8 +27,6 @@ export function AuraAISavedKundaliModal({ isOpen, onClose, onSelectKundali, onSe
   useEffect(() => {
     if (isOpen) {
       loadProfiles();
-      setShowAddForm(false);
-      setEditingProfile(null);
     }
   }, [isOpen]);
 
@@ -52,7 +49,6 @@ export function AuraAISavedKundaliModal({ isOpen, onClose, onSelectKundali, onSe
 
     try {
       const updated = auraChatStore.addSavedKundali({
-        ...(editingProfile || {}),
         ...formData,
         name: formData.name.trim(),
         birthTime: formData.birthTime || "12:00",
@@ -60,9 +56,8 @@ export function AuraAISavedKundaliModal({ isOpen, onClose, onSelectKundali, onSe
       });
       setProfiles(updated);
       setShowAddForm(false);
-      setEditingProfile(null);
       setFormData({ name: "", dob: "", birthTime: "", birthPlace: "", concern: "all", relation: "Self" });
-      emitToast(editingProfile ? "कुंडली में बदलाव सुरक्षित हो गए" : "✨ जन्म कुंडली प्रोफाइल सुरक्षित हो गई (Saved)", "success");
+      emitToast("✨ जन्म कुंडली प्रोफाइल सुरक्षित हो गई (Saved)", "success");
       if (onProfilesUpdated) onProfilesUpdated(updated.length);
     } catch (_) {}
   };
@@ -158,11 +153,7 @@ export function AuraAISavedKundaliModal({ isOpen, onClose, onSelectKundali, onSe
             {!showAddForm ? (
               <button
                 type="button"
-                onClick={() => {
-                  setEditingProfile(null);
-                  setFormData({ name: "", dob: "", birthTime: "", birthPlace: "", concern: "all", relation: "Self" });
-                  setShowAddForm(true);
-                }}
+                onClick={() => setShowAddForm(true)}
                 className="w-full py-2 px-3 bg-[#8c2b10] hover:bg-[#6e220c] text-white text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5 shadow-sm"
               >
                 <Plus size={14} />
@@ -171,10 +162,10 @@ export function AuraAISavedKundaliModal({ isOpen, onClose, onSelectKundali, onSe
             ) : (
               <form onSubmit={handleSaveProfile} className="space-y-2.5">
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-bold text-[#8c2b10]">{editingProfile ? "कुंडली विवरण बदलें" : "नई कुंडली विवरण दर्ज करें:"}</span>
+                  <span className="text-xs font-bold text-[#8c2b10]">नई कुंडली विवरण दर्ज करें:</span>
                   <button
                     type="button"
-                    onClick={() => { setShowAddForm(false); setEditingProfile(null); }}
+                    onClick={() => setShowAddForm(false)}
                     className="text-[11px] text-stone-500 hover:text-stone-800"
                   >
                     रद्द करें
@@ -302,27 +293,6 @@ export function AuraAISavedKundaliModal({ isOpen, onClose, onSelectKundali, onSe
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditingProfile(p);
-                        setFormData({
-                          name: p.name || "",
-                          dob: p.dob || "",
-                          birthTime: p.birthTime || p.time || "",
-                          birthPlace: p.birthPlace || p.place || "",
-                          concern: p.concern || "all",
-                          relation: p.relation || "Self"
-                        });
-                        setShowAddForm(true);
-                      }}
-                      className="p-2 text-[#8c2b10] bg-amber-50 border border-[#ebdccb] rounded-lg"
-                      title="कुंडली बदलें"
-                      aria-label={`Edit ${p.name || "profile"}`}
-                    >
-                      <Pencil size={14} />
-                    </button>
                     <button
                       type="button"
                       onPointerDown={(e) => e.stopPropagation()}

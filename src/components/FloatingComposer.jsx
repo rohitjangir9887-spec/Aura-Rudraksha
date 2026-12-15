@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Image as ImageIcon, Network, Paperclip, PenLine, Pencil, Sparkles, Type, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Check, ChevronDown, Image, Network, Paperclip, PenLine, Pencil, Sparkles, Type, X, ZoomIn, ZoomOut } from "lucide-react";
 import "./FloatingComposer.css";
 
-const icons = { Auto: Sparkles, "Normal Text": Type, Handwriting: PenLine, Sketch: Pencil, Diagram: Network, Image: ImageIcon };
+const icons = { Auto: Sparkles, "Normal Text": Type, Handwriting: PenLine, Sketch: Pencil, Diagram: Network, Image };
 
 export function StylePicker({ value, modes, onChange }) {
   const [open, setOpen] = useState(false);

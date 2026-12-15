@@ -11,7 +11,7 @@ import { Order } from "../models/Order.js";
 import { Coupon } from "../models/Coupon.js";
 import { Customer } from "../models/Customer.js";
 import { Setting } from "../models/Setting.js";
-import { isDbConnected, getMongoUri, getLastDbSync, connectDB } from "../config/db.js";
+import { isDbConnected, getMongoUri, getLastDbSync, getMaskedMongoUri, isMemoryMongoActive, connectDB } from "../config/db.js";
 import { PRIMARY_NIM_MODEL, setCachedNvidiaKey } from "./auraAiController.js";
 import {
   WEBSITE_PAGES_DIRECTORY,
@@ -642,9 +642,10 @@ export async function getAdminVaultAndWorkLogs(req, res) {
 
     const pingMs = Math.max(1, Date.now() - startPing);
     const rawUri = getMongoUri();
-    const maskedUri = rawUri
-      ? rawUri.replace(/\/\/[^:]+:[^@]+@/, "//***:***@")
-      : "mongodb://127.0.0.1/aurarudraksha (Resilient Local MongoDB Engine)";
+    const maskedUri = getMaskedMongoUri() || "Not configured";
+    const engine = rawUri
+      ? "Configured MongoDB connection"
+      : (isMemoryMongoActive() ? "Local development memory database" : "Not configured");
 
     return res.json({
       success: true,
@@ -652,8 +653,8 @@ export async function getAdminVaultAndWorkLogs(req, res) {
         connected,
         pingMs,
         maskedUri,
-        lastSync: getLastDbSync() || new Date().toISOString(),
-        engine: rawUri ? "MongoDB Atlas Cloud Cluster" : "Active Local MongoDB Engine",
+        lastSync: getLastDbSync() || null,
+        engine,
         counts
       },
       workLogs,

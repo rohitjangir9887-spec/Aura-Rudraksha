@@ -213,7 +213,6 @@ export function getMongoUri() {
     process.env.MONGO_URI ||
     process.env.MONGODB_URL ||
     process.env.DATABASE_URL ||
-    process.env.VITE_MONGODB_URI ||
     "";
   const uri = sanitizeMongoUriString(raw);
   return isValidMongoUri(uri) ? uri : null;
@@ -437,19 +436,21 @@ export async function getDbDiagnostics() {
     isConnected,
     connected: isConnected,
     readyState: { code: readyStateNum, label: readyStateText },
-    host: mongoose.connection?.host || "127.0.0.1",
-    port: mongoose.connection?.port || 27017,
-    databaseName: mongoose.connection?.name || "aurarudraksha",
-    lastConnected: cached?.lastConnected || new Date().toISOString(),
-    lastAttempt: cached?.lastAttempt || new Date().toISOString(),
-    lastSync: cached?.lastConnected || new Date().toISOString(),
+    host: mongoose.connection?.host || null,
+    port: mongoose.connection?.port || null,
+    databaseName: mongoose.connection?.name || null,
+    lastConnected: cached?.lastConnected || null,
+    lastAttempt: (cached?.lastAttempt || cached?.lastFailedAttempt)
+      ? new Date(cached.lastAttempt || cached.lastFailedAttempt).toISOString()
+      : null,
+    lastSync: cached?.lastConnected || null,
     pingMs,
-    serverVersion: serverVersion || (isConnected ? "7.0.14" : null),
+    serverVersion,
     collectionsCount: collectionNames.length,
     collections: collectionNames,
     uriConfigured,
     uriScheme,
-    maskedUri: getMaskedMongoUri() || "mongodb://127.0.0.1:27017/aurarudraksha",
+    maskedUri: getMaskedMongoUri(),
     isIpWhitelistError: isConnected ? false : Boolean(cached?.isIpWhitelistError),
     lastErrors: isConnected ? [] : getDbErrorLogs(5),
     totalErrorsLogged: isConnected ? 0 : (cached?.errorLogs || []).length,

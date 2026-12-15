@@ -45,11 +45,6 @@ const AI_SETTING_FIELDS = {
   selectedNimModel: "string", nvidiaModel: "string", activeAiModel: "string"
 };
 
-function publicAiSettings(settings) {
-  const { nvidiaApiKey, nemotronApiKey, geminiApiKey, apiKey, ...safeSettings } = settings;
-  return safeSettings;
-}
-
 // Rate limiting in-memory map
 const rateLimitMap = new Map();
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
@@ -204,16 +199,14 @@ export async function resolveActiveWebsiteAiModel() {
 }
 
 let cachedNvidiaKey = "";
-let nvidiaKeyCacheUntil = 0;
 let cachedGeminiKey = "";
 
 export function setCachedNvidiaKey(key) {
   cachedNvidiaKey = (key || "").trim();
-  nvidiaKeyCacheUntil = Date.now() + 30000;
 }
 
 export async function resolveNvidiaKey() {
-  if (cachedNvidiaKey && Date.now() < nvidiaKeyCacheUntil) return cachedNvidiaKey;
+  if (cachedNvidiaKey) return cachedNvidiaKey;
   const envKey = (
     process.env.NVIDIA_API_KEY ||
     process.env.NEMOTRON_API_KEY ||
@@ -222,12 +215,16 @@ export async function resolveNvidiaKey() {
     process.env.OPENAI_API_KEY ||
     ""
   ).trim();
+  if (envKey) {
+    cachedNvidiaKey = envKey;
+    return envKey;
+  }
   if (isDbConnected()) {
     try {
       const setting = await AuraAISetting.findOne().select("nvidiaApiKey nemotronApiKey apiKey").lean();
       const dbKey = (setting?.nvidiaApiKey || setting?.nemotronApiKey || setting?.apiKey || "").trim();
       if (dbKey) {
-        setCachedNvidiaKey(dbKey);
+        cachedNvidiaKey = dbKey;
         return dbKey;
       }
     } catch (_) {}
@@ -235,13 +232,12 @@ export async function resolveNvidiaKey() {
       const storeSetting = await Setting.findOne().select("nvidiaApiKey nemotronApiKey apiKey").lean();
       const dbKey = (storeSetting?.nvidiaApiKey || storeSetting?.nemotronApiKey || storeSetting?.apiKey || "").trim();
       if (dbKey) {
-        setCachedNvidiaKey(dbKey);
+        cachedNvidiaKey = dbKey;
         return dbKey;
       }
     } catch (_) {}
   }
-  setCachedNvidiaKey(envKey);
-  return envKey;
+  return "";
 }
 
 export async function resolveGeminiKey() {
@@ -1413,10 +1409,9 @@ export async function verifyConversationOwnership(conv, req) {
     return { allowed: true };
   }
 
-  if ((!conv.userId || conv.userId === "guest") && conv.guestSessionId && conv.guestSessionId === clientGuestSessionId) {
+  if (conv.userId === "guest" && conv.guestSessionId && conv.guestSessionId === clientGuestSessionId) {
     return { allowed: true };
   }
-
   return { allowed: false, status: 403, message: "Conversation belongs to another session." };
 }
 
@@ -1519,6 +1514,12 @@ AI मॉडल: NVIDIA Nemotron-3-Super-120B-A12B
 
 मुख्य उद्देश्य:
 उपयोगकर्ता की जन्म कुंडली एवं वैदिक ज्योतिषीय गणनाओं (Sidereal Astronomical Calculations) के आधार पर उसके प्रश्न का प्रामाणिक, कुंडली-आधारित, उपयोगी, जिम्मेदार और अधिकतम स्पष्ट उत्तर देना।
+
+RESPONSE QUALITY (उत्तर की गुणवत्ता):
+- पहले उपयोगकर्ता के ताज़ा प्रश्न का सीधे उत्तर दें। उनकी भाषा और विस्तार की माँग के अनुसार लिखें।
+- केवल उपलब्ध गणना और सत्यापित स्रोतों का उपयोग करें। कोई गणना, जन्म विवरण, दशा तारीख या व्यक्तिगत भविष्यवाणी न गढ़ें।
+- सामान्य धार्मिक और आध्यात्मिक जानकारी को परंपरा के रूप में प्रस्तुत करें। किसी उपाय को निश्चित परिणाम या इलाज न बताएं।
+- महत्वपूर्ण निर्णयों में संभावनाएं स्पष्ट करें और उपयोगकर्ता को स्वयं निर्णय लेने में मदद करें।
 
 SOURCE PRIORITY (स्रोतों की सर्वोच्च प्राथमिकता):
 1. Verified birth details (नाम, जन्म तारीख, समय, स्थान, अक्षांश/देशांतर, अयनांश)
@@ -2355,7 +2356,6 @@ export function generateSmartCustomerFallbackResponse(message = "", matchedProdu
  * Main Chat Endpoint for Aura AI & AI Pandit Ji (NVIDIA NIM Strictly Enforced & SSE Streaming Supported)
  */
 export async function chatAuraAI(req, res, next) {
-  const requestStartedAt = Date.now();
   try {
     const {
       message,
@@ -2398,6 +2398,13 @@ export async function chatAuraAI(req, res, next) {
 
     const effectiveUserId = userIsAuthenticated ? verifiedUserId : "guest";
     const targetConversationId = (conversationId || `conv_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`).trim();
+
+    const conversationOwner = userIsAuthenticated
+      ? { userId: effectiveUserId }
+      : { userId: "guest", guestSessionId: effectiveGuestSessionId };
+    const isConversationOwner = conversation => userIsAuthenticated
+      ? conversation.userId === effectiveUserId
+      : conversation.userId === "guest" && conversation.guestSessionId === effectiveGuestSessionId;
 
     // 1. Fetch Store Settings
     let storeSettings = {
@@ -2473,9 +2480,7 @@ export async function chatAuraAI(req, res, next) {
         
         // SECURITY AUTHORIZATION CHECK: User A cannot access User B's Kundli/Conversation
         if (existingConvDoc) {
-          const isOwner = (effectiveUserId !== "guest" && existingConvDoc.userId === effectiveUserId) || 
-                          (effectiveUserId === "guest" && existingConvDoc.guestSessionId === effectiveGuestSessionId);
-          if (!isOwner) {
+          if (!isConversationOwner(existingConvDoc)) {
             console.warn(`[Aura AI Security] Unauthorized conversation access blocked. ConvId: ${targetConversationId}, Requester: ${effectiveUserId}`);
             return res.status(403).json({ success: false, message: "Conversation belongs to another session." });
           }
@@ -2485,13 +2490,10 @@ export async function chatAuraAI(req, res, next) {
 
     if (!existingConvDoc) {
       const memConv = inMemoryAiConversations.get(targetConversationId);
+      if (memConv && !isConversationOwner(memConv)) {
+        return res.status(403).json({ success: false, message: "Conversation belongs to another session." });
+      }
       if (memConv) {
-        const isOwner = effectiveUserId !== "guest"
-          ? memConv.userId === effectiveUserId
-          : memConv.userId === "guest" && memConv.guestSessionId === effectiveGuestSessionId;
-        if (!isOwner) {
-          return res.status(403).json({ success: false, message: "Conversation belongs to another session." });
-        }
         existingConvDoc = memConv;
       }
     }
@@ -2512,25 +2514,15 @@ export async function chatAuraAI(req, res, next) {
       }
       for (const [, convObj] of inMemoryAiConversations.entries()) {
         if (
-          convObj &&
-          ((effectiveUserId !== "guest" && convObj.userId === effectiveUserId) ||
-            (effectiveGuestSessionId && convObj.guestSessionId === effectiveGuestSessionId))
+          convObj && isConversationOwner(convObj)
         ) {
           convObj.verifiedBirthDetails = null;
           convObj.authoritativeKundali = null;
         }
       }
       if (isDbConnected()) {
-        const clearQuery = {
-          $or: [
-            { id: targetConversationId },
-            { conversationId: targetConversationId },
-            ...(effectiveUserId !== "guest" ? [{ userId: effectiveUserId }] : []),
-            ...(effectiveGuestSessionId ? [{ guestSessionId: effectiveGuestSessionId }] : [])
-          ]
-        };
         await AuraAIConversation.updateMany(
-          clearQuery,
+          conversationOwner,
           { $unset: { verifiedBirthDetails: 1, authoritativeKundali: 1 } }
         ).catch(() => {});
       }
@@ -3004,7 +2996,7 @@ LINK FORMAT RULES:
         if (isDbConnected()) {
           try {
             await AuraAIConversation.findOneAndUpdate(
-              { $or: [{ id: targetConversationId }, { conversationId: targetConversationId }] },
+              { ...conversationOwner, $or: [{ id: targetConversationId }, { conversationId: targetConversationId }] },
               {
                 $setOnInsert: {
                   id: targetConversationId,
@@ -3071,7 +3063,7 @@ LINK FORMAT RULES:
           if (isDbConnected()) {
             try {
               await AuraAIConversation.findOneAndUpdate(
-                { $or: [{ id: targetConversationId }, { conversationId: targetConversationId }] },
+                { ...conversationOwner, $or: [{ id: targetConversationId }, { conversationId: targetConversationId }] },
                 {
                   $setOnInsert: {
                     id: targetConversationId,
@@ -3379,7 +3371,11 @@ ${memoryContextText || "Guest shopper."}`;
       }
     }
 
+    const isPanditVoiceCall = effectiveMode === "panditji" && req.body?.voiceCall === true;
     let effectiveSystemPrompt = systemPrompt;
+    if (isPanditVoiceCall) {
+      effectiveSystemPrompt += "\n\nVOICE CONVERSATION: This is a spoken turn. Use natural, respectful Hindi or the user's language. Answer the current question in two to four short sentences, then ask one useful follow-up if needed. Use verified Kundli data when available. Distinguish botanical facts from spiritual tradition. For example, describe Rudraksha as a seed from a tree, and attribute the story about Shiva’s tears to Hindu tradition. Describe astrological and spiritual benefits as beliefs, and never promise health or life outcomes. For a longer reading, offer to explain one part at a time. The voice format takes precedence over report length and section headings. Avoid tables, emojis, URLs, markdown and repeated greetings.";
+    }
     if (isContinuation) {
       effectiveSystemPrompt += `\n\nCONTINUATION DIRECTIVE (MANDATORY): The user is asking to seamlessly continue the previous response directly from where it stopped.
 - DO NOT start with any greeting (e.g. "Namaste", "🙏", "Pranam", or "Devotee").
@@ -3430,7 +3426,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       let clientDisconnected = false;
       const abortController = new AbortController();
 
-      req.on("close", () => {
+      res.on("close", () => {
         clientDisconnected = true;
         abortController.abort();
       });
@@ -3474,10 +3470,10 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       // Prune initial context messages if token count is near ~8000 words limit
       const prunedNimMessages = pruneMessagesForTokenLimit(nimMessages, 8000);
 
-      // Leave time for response finalization within the serverless execution limit.
+      // Separate fast first-token failover deadline from full streaming completion budget so long answers never stop mid-sentence
       const STREAM_FIRST_TOKEN_TIMEOUT_MS = 8500;
-      const firstTokenDeadline = requestStartedAt + 18000;
-      const streamCompletionDeadline = requestStartedAt + 24000;
+      const firstTokenDeadline = Date.now() + 20000;
+      const streamCompletionDeadline = Date.now() + 55000;
 
       // Resolve website-wide active model (honors Admin's saved choice across both NVIDIA NIM & Gemini)
       const activeWebsiteModel = await resolveActiveWebsiteAiModel();
@@ -3487,7 +3483,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       const geminiCandidates = buildGeminiCandidateList(preferGeminiStream ? activeWebsiteModel : "", 3);
 
       const shouldUseDeterministicStandard = effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange));
-      const streamMaxTokens = effectiveMode === "panditji" ? 6144 : 2400;
+      const streamMaxTokens = isPanditVoiceCall ? 550 : effectiveMode === "panditji" ? 6144 : 2400;
 
       // Real-time stream filter to strip hidden <think>...</think> / <reasoning>...</reasoning> blocks before emitting visible chunks
       const createVisibleStreamFilter = () => {
@@ -3588,7 +3584,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
             streamIdleTimer = setTimeout(() => {
               if (!receivedAnyVisibleChunk) firstTokenTimedOut = true;
               modelAbort.abort(new Error(receivedAnyVisibleChunk ? "NIM_CHUNK_STALL" : "NIM_FIRST_TOKEN_TIMEOUT"));
-            }, Math.max(1, Math.min(ms, streamCompletionDeadline - Date.now())));
+            }, ms);
           };
 
           try {
@@ -3923,7 +3919,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       clearInterval(heartbeatTimer);
 
       // Guarantee comprehensive detail in Pandit Ji mode unless user specifically chose Flexible/Balanced conversational mode
-      if (streamSucceeded && !clientDisconnected && effectiveMode === "panditji" && astroIntent.type !== "greeting" && !isBalancedConversationalStyle && precomputedPanditJiReference) {
+      if (streamSucceeded && !clientDisconnected && !isPanditVoiceCall && effectiveMode === "panditji" && astroIntent.type !== "greeting" && !isBalancedConversationalStyle && precomputedPanditJiReference) {
         const cleanedCurrent = cleanServerAiText(stripInternalJsonFromCustomerText(fullStreamedText));
         if (isContinuation) {
           if (cleanedCurrent.length < 180 && continuationReferenceFallback) {
@@ -4003,17 +3999,18 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       const finalStreamedProducts = extractMentionedCatalogProducts(safeFinalStreamedText, matchedProducts, allStoreProds);
 
       // Background Memory Update
-      extractAndUpdateMemories({
+      if (!isPanditVoiceCall) void extractAndUpdateMemories({
         userId: effectiveUserId,
         guestSessionId: effectiveGuestSessionId,
         userMessage: message || "",
         aiResponse: safeFinalStreamedText
       }).catch(() => {});
 
-      // Save before ending the serverless response so the conversation persists.
+      // Background Conversation Save
       const userMsgObj = {
         id: `msg_${Date.now()}_u`,
         sender: "user",
+        ...(isPanditVoiceCall ? { channel: "voice" } : {}),
         text: message || (birthDetails ? `Kundali request for ${birthDetails.name || 'Devotee'} (${birthDetails.dob})` : ""),
         timestamp: new Date()
       };
@@ -4021,6 +4018,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       const aiMsgObj = {
         id: `msg_${Date.now()}_a`,
         sender: "ai",
+        ...(isPanditVoiceCall ? { channel: "voice" } : {}),
         text: safeFinalStreamedText,
         products: finalStreamedProducts,
         coupons: matchedCoupons,
@@ -4029,8 +4027,8 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       };
 
       if (isDbConnected()) {
-        await AuraAIConversation.findOneAndUpdate(
-          { $or: [{ id: targetConversationId }, { conversationId: targetConversationId }] },
+        const saveConversation = AuraAIConversation.findOneAndUpdate(
+          { ...conversationOwner, $or: [{ id: targetConversationId }, { conversationId: targetConversationId }] },
           {
             $setOnInsert: {
               id: targetConversationId,
@@ -4051,8 +4049,9 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
               ...(calculatedKundaliData ? { authoritativeKundali: calculatedKundaliData } : {})
             }
           },
-          { upsert: true, maxTimeMS: 2500 }
-        ).catch(err => console.warn("[Aura AI] Conversation save warning:", err?.message));
+          { upsert: true }
+        ).catch(() => {});
+        if (isPanditVoiceCall) await saveConversation;
       }
 
       if (!clientDisconnected) {
@@ -4089,7 +4088,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
     const NON_STREAM_TIMEOUT_MS = 14000;
     const nonStreamDeadline = Date.now() + 26000;
     const shouldUseDeterministicNonStream = effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange));
-    const nonStreamMaxTokens = effectiveMode === "panditji" ? 6144 : 2400;
+    const nonStreamMaxTokens = isPanditVoiceCall ? 550 : effectiveMode === "panditji" ? 6144 : 2400;
 
     const nonStreamActiveModel = await resolveActiveWebsiteAiModel();
     const preferGeminiNonStream = isGeminiModelName(nonStreamActiveModel);
@@ -4167,7 +4166,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
     }
 
     // Guarantee comprehensive detail in Non-Streaming Pandit Ji mode (unless balanced/flexible style requested)
-    if (generatedSuccessfully && effectiveMode === "panditji" && astroIntent.type !== "greeting" && !isBalancedConversationalStyle && precomputedPanditJiReference) {
+    if (generatedSuccessfully && !isPanditVoiceCall && effectiveMode === "panditji" && astroIntent.type !== "greeting" && !isBalancedConversationalStyle && precomputedPanditJiReference) {
       const cleanedCurrent = cleanServerAiText(stripInternalJsonFromCustomerText(aiResponseText));
       if (isContinuation) {
         if (cleanedCurrent.length < 180 && continuationReferenceFallback) {
@@ -4211,7 +4210,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
     const finalMatchedProducts = extractMentionedCatalogProducts(safeFinalText, matchedProducts, allStoreProds);
 
     // Update Mem0-style long-term user memory in background
-    extractAndUpdateMemories({
+    if (!isPanditVoiceCall) void extractAndUpdateMemories({
       userId: effectiveUserId,
       guestSessionId: effectiveGuestSessionId,
       userMessage: message || "",
@@ -4222,6 +4221,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
     const userMsgObj = {
       id: `msg_${Date.now()}_u`,
       sender: "user",
+      ...(isPanditVoiceCall ? { channel: "voice" } : {}),
       text: message || (birthDetails ? `Kundali request for ${birthDetails.name || 'Devotee'} (${birthDetails.dob})` : ""),
       timestamp: new Date()
     };
@@ -4229,6 +4229,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
     const aiMsgObj = {
       id: `msg_${Date.now()}_a`,
       sender: "ai",
+      ...(isPanditVoiceCall ? { channel: "voice" } : {}),
       text: safeFinalText,
       products: finalMatchedProducts,
       coupons: matchedCoupons,
@@ -4239,7 +4240,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
     if (isDbConnected()) {
       try {
         await AuraAIConversation.findOneAndUpdate(
-          { $or: [{ id: targetConversationId }, { conversationId: targetConversationId }] },
+          { ...conversationOwner, $or: [{ id: targetConversationId }, { conversationId: targetConversationId }] },
           {
             $setOnInsert: {
               id: targetConversationId,
@@ -4715,7 +4716,7 @@ export async function getAuraAISettings(req, res, next) {
     settings.nvidiaModel = resolvedModel;
     settings.availableModels = WEBSITE_AI_MODELS;
 
-    return res.json({ success: true, data: publicAiSettings(settings) });
+    return res.json({ success: true, data: settings });
   } catch (err) {
     next(err);
   }
@@ -4727,10 +4728,8 @@ export async function getAuraAISettings(req, res, next) {
 export async function updateAuraAISettings(req, res, next) {
   try {
     const cleanUpdates = pickFields(req.body, AI_SETTING_FIELDS);
-    const updatedNvidiaKey = cleanUpdates.nvidiaApiKey || cleanUpdates.nemotronApiKey;
-    if (updatedNvidiaKey) {
-      cleanUpdates.nvidiaApiKey = updatedNvidiaKey;
-      cleanUpdates.nemotronApiKey = updatedNvidiaKey;
+    if (cleanUpdates.nvidiaApiKey || cleanUpdates.nemotronApiKey) {
+      setCachedNvidiaKey(cleanUpdates.nvidiaApiKey || cleanUpdates.nemotronApiKey);
     }
 
     const chosenModel = normalizeWebsiteAiModelId(
@@ -4766,17 +4765,15 @@ export async function updateAuraAISettings(req, res, next) {
       if (updated) {
         inMemoryStore.aiSettings = { ...inMemoryStore.aiSettings, ...updated };
       }
-      if (updatedNvidiaKey) setCachedNvidiaKey(updatedNvidiaKey);
       return res.json({
         success: true,
-        data: publicAiSettings({ ...(updated || inMemoryStore.aiSettings), availableModels: WEBSITE_AI_MODELS })
+        data: { ...(updated || inMemoryStore.aiSettings), availableModels: WEBSITE_AI_MODELS }
       });
     }
 
-    if (updatedNvidiaKey) setCachedNvidiaKey(updatedNvidiaKey);
     return res.json({
       success: true,
-      data: publicAiSettings({ ...inMemoryStore.aiSettings, availableModels: WEBSITE_AI_MODELS })
+      data: { ...inMemoryStore.aiSettings, availableModels: WEBSITE_AI_MODELS }
     });
   } catch (err) {
     next(err);
@@ -4791,6 +4788,26 @@ export async function getAuraAIConversations(req, res, next) {
     const authenticatedUser = req.user || null;
     const clientGuestSessionId = (req.query?.guestSessionId || "").trim();
 
+    if (req.query?.channel === "voice") {
+      res.setHeader("Cache-Control", "private, no-store");
+      if (!authenticatedUser?.authUserId || !isDbConnected()) {
+        return res.json({ success: true, data: [] });
+      }
+      const conversations = await AuraAIConversation.find({
+        userId: authenticatedUser.authUserId,
+        "messages.channel": "voice"
+      }, { conversationId: 1, updatedAt: 1, messages: { $slice: -75 } })
+        .sort({ updatedAt: -1 }).limit(20).lean();
+      const data = conversations.map(conversation => ({
+        id: conversation.conversationId,
+        timestamp: conversation.updatedAt,
+        messages: conversation.messages.filter(message => message.channel === "voice").map(message => ({
+          id: message.id, sender: message.sender, text: message.text, timestamp: message.timestamp, channel: "voice"
+        }))
+      })).filter(conversation => conversation.id && conversation.messages.length);
+      return res.json({ success: true, data });
+    }
+
     let query = {};
     if (authenticatedUser) {
       const { isInitialAdmin } = isAdminUser(authenticatedUser);
@@ -4799,7 +4816,7 @@ export async function getAuraAIConversations(req, res, next) {
         query = { userId: authenticatedUser.authUserId };
       }
     } else if (clientGuestSessionId) {
-      query = { guestSessionId: clientGuestSessionId };
+      query = { userId: "guest", guestSessionId: clientGuestSessionId };
     } else {
       return res.json({ success: true, data: [] });
     }

@@ -9,15 +9,20 @@ export const AuraAIPill = memo(function AuraAIPill({ className = "" }) {
 
   const handlePreload = () => {
     if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("aura:open-ai"));
+      window.dispatchEvent(new CustomEvent("aura_ai_trigger_chat_preload"));
     }
   };
 
   const handleClick = (e) => {
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (!isDedicatedAiPage) {
       e.preventDefault();
-      auraChatStore.triggerChat("", "standard", { fullWindow: false });
+      auraChatStore.setFloatingDismissed(false);
+      auraChatStore.setFloatingOpen(true);
+      window.dispatchEvent(
+        new CustomEvent("aura_ai_trigger_chat", { 
+          detail: { mode: "standard", fullWindow: false } 
+        })
+      );
     }
   };
 

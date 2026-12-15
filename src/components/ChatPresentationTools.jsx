@@ -6,7 +6,7 @@ import rough from "roughjs";
 export const CHAT_PRESENTATION_MODES = ["Auto", "Normal Text", "Handwriting", "Sketch", "Diagram"];
 
 export function ChatPresentationSelector({ value, onChange, compact = false }) {
-  if (compact) return <StylePicker value={value} onChange={onChange} modes={CHAT_PRESENTATION_MODES} />;
+  if (compact) return <StylePicker value={value} onChange={onChange} modes={[...CHAT_PRESENTATION_MODES, "Image"]} />;
   return <div className="chat-presentation-selector" role="group" aria-label="Answer presentation">
     <span className="chat-presentation-label">Answer style</span>
     <div className="chat-presentation-options">{CHAT_PRESENTATION_MODES.map((mode) => <button key={mode} type="button" aria-pressed={value === mode} className={value === mode ? "active" : ""} onClick={() => onChange(mode)}>{mode}</button>)}</div>
