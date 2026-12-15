@@ -1,0 +1,71 @@
+.aura-drawing {
+  margin: 6px 0 0;
+  width: min(100%, 580px);
+  color: #4e2c19;
+  text-shadow: none;
+}
+.aura-drawing > img {
+  display: block;
+  width: 100%;
+  border: 1px solid #e5d9c9;
+  border-radius: 12px;
+}
+.aura-drawing-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding-top: 6px;
+  font: 500 12px/1.25 system-ui, sans-serif;
+}
+.aura-drawing-actions :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 4px;
+  min-height: 36px;
+  padding: 3px;
+  border: 1px solid #d5c7b8;
+  border-radius: 9px;
+  background: #fffbf5;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  font: inherit;
+}
+.aura-drawing-actions :is(button, a):hover { background: #ffedcf; }
+.aura-drawing-actions button:disabled { opacity: .45; cursor: default; }
+.aura-drawing dialog[open] {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  border: none;
+  background: #221c17;
+  color: #442414;
+  overscroll-behavior: contain;
+}
+.aura-drawing dialog .aura-drawing-actions { padding: 8px; background: #fff9f2; gap: 12px; }
+.aura-drawing dialog button { flex: none; width: 44px; height: 44px; }
+.aura-drawing-pan {
+  flex: 1;
+  container-type: size;
+  display: flex;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y pinch-zoom;
+}
+.aura-drawing-pan img { display: block; flex: none; margin: auto; height: auto; max-width: none; max-height: none; }
+
+.aura-local-art-caption {
+  margin: 4px 2px 0;
+  color: #685045;
+  font-size: 11px;
+}

@@ -41,12 +41,16 @@ import { VoiceReader } from "./VoiceReader";
 import { AuraAIChatHistoryModal } from "./AuraAIChatHistoryModal";
 import { AuraAISavedKundaliModal } from "./AuraAISavedKundaliModal";
 import { PanditJiVedicTools } from "./PanditJiVedicTools";
+import { FloatingShortcuts } from "./FloatingShortcuts";
+import { FloatingDrawing, requestDrawing } from "./FloatingDrawing";
+import { ChatPresentationSelector, presentationClass, SketchPhotoTool } from "./ChatPresentationTools";
+import { floatingStyle } from "../lib/floatingStyle";
 import { AuraCommandDock } from "./AuraCommandDock";
 import { AuraQuickAiAssistantCard } from "./AuraQuickAiAssistantCard";
 import { AuraSuggestedActionsAccordion } from "./AuraSuggestedActionsAccordion";
 import { AuraActiveKundaliCard } from "./AuraActiveKundaliCard";
 import { AuraProductRecCard } from "./AuraProductRecCard";
-import { AuraPanditWorkspacePanel, PANDIT_ASTROLOGY_QUICK_TOPICS } from "./AuraPanditWorkspacePanel";
+import { PANDIT_ASTROLOGY_QUICK_TOPICS } from "./AuraPanditWorkspacePanel";
 import "./AuraAIFloating.css";
 
 
@@ -265,6 +269,7 @@ export function AuraAIFloating() {
   }, [isListening, mode]);
   
   // Interactive Birth Details Kundli Form state for AI Panditji mode
+  const [showKundliProfile, setShowKundliProfile] = useState(false);
   const [showBirthForm, setShowBirthForm] = useState(false);
   const [isKundliCardCollapsed, setIsKundliCardCollapsed] = useState(() => {
     const verified = auraChatStore.getVerifiedBirthDetails();
@@ -403,8 +408,13 @@ export function AuraAIFloating() {
   const activeAiMsgIdRef = useRef(null);
   const [windowSize, setWindowSize] = useState({ width: 1200, height: 800 });
 
+  const [answerStyle, setAnswerStyle] = useState("Auto");
+  const drawingRequest = useRef(null);
+  const recentVisuals = useRef(new Map());
+
   const stopBackgroundAiExecution = useCallback(() => {
     try {
+      drawingRequest.current?.abort();
       auraAiClient.abortActiveStream();
     } catch (_) {}
     turnSeqRef.current++;
@@ -685,6 +695,8 @@ export function AuraAIFloating() {
     const unsub = authClient.onAuthStateChanged(async (currentUser) => {
       const syncResult = auraChatStore.syncAuthSession(currentUser, mode);
       if (syncResult?.accountSwitched) {
+        recentVisuals.current.clear();
+        drawingRequest.current?.abort();
         auraAiClient.abortActiveStream();
         turnSeqRef.current++;
         if (isMounted) setLoading(false);
@@ -876,11 +888,12 @@ export function AuraAIFloating() {
     return null;
   }
 
-  const handleSend = async (customText = null, customBirthDetails = null) => {
+  const handleSend = async (customText = null, customBirthDetails = null, styleOverride = null) => {
     const textToSend = customText || input;
     if ((!textToSend || !textToSend.trim()) && !customBirthDetails) return;
 
     // 1. Immediately abort active stream and increment sequence to discard superseded events
+    drawingRequest.current?.abort();
     auraAiClient.abortActiveStream();
     const currentTurnSeq = ++turnSeqRef.current;
     if (timerRef.current) {
@@ -892,7 +905,9 @@ export function AuraAIFloating() {
     isNearBottomRef.current = true;
     setShowJumpToBottom(false);
 
-    const isAstroQuery = (
+    const style = floatingStyle(styleOverride ?? (customText ? "Auto" : answerStyle), textToSend, customBirthDetails);
+    const isDrawing = ["Sketch", "Diagram", "Image"].includes(style);
+    const isAstroQuery = !isDrawing && (
       mode === "panditji" ||
       /kundli|kundali|horoscope|birth chart|rashi|nakshatra|graha|dasha|mahadasha|antardasha|lagna|astrology|jyotish|dob|janma|milan|gun milan|ashtakoot|mulank|bhagyank|numerology|panchang|muhurat|rahu kaal|chakra|kaal sarp|pitra|kemadruma|sade sati|dhaiya|lal kitab|bhava|महादशा|अंतर्दशा|विंशोत्तरी|दशा|कुंडली|जन्मपत्रिका|राशि|नक्षत्र|लग्न|मांगलिक|साढ़े साती|साढ़े साती|ग्रह|दोष|भविष्य|विवाह योग|करियर योग|भाग्य|किस की महादशा|पंडित|पण्डित|शादी कब|नौकरी कब|विवाह|शनि|राहु|केतु|मंगल|गुरु|सूर्य|चंद्र|पंचांग|मुहूर्त|मिलान|गुण मिलान|मूलांक|भाग्यांक|अंक ज्योतिष|चक्र|कालसर्प|पितृ|केमद्रुम|नेपाली रुद्राक्ष|असली नकली|एक्स रे|प्राण प्रतिष्ठा|धारण विधि/i.test(textToSend || "")
     );
@@ -946,6 +961,40 @@ export function AuraAIFloating() {
     setStatusText(getDynamicThinkingStatus(0, targetMode));
     setElapsedTime(0);
     setLoading(true);
+
+    if (isDrawing) {
+      const controller = new AbortController();
+      drawingRequest.current = controller;
+      setStreamingMsgId(null);
+      setStatusText(style === "Image" ? "इमेज बन रही है…" : style === "Sketch" ? "स्केच बन रहा है…" : "आरेख बन रहा है…");
+      try {
+        const drawing = await requestDrawing(userMsg.text, style, controller.signal);
+        if (currentTurnSeq !== turnSeqRef.current) return;
+        const id = "art_" + Date.now();
+        const { image, ...drawingMeta } = drawing;
+        if (image) {
+          const images = recentVisuals.current;
+          if (images.size >= 6) images.delete(images.keys().next().value);
+          images.set(id, drawing);
+        }
+        setMessages(auraChatStore.appendMessage({
+          id, sender: "ai", text: drawing.title,
+          drawing: drawingMeta, drawingMode: style, drawingPrompt: userMsg.text, timestamp: new Date().toISOString()
+        }, targetMode));
+      } catch (error) {
+        if (currentTurnSeq !== turnSeqRef.current || controller.signal.aborted) return;
+        setMessages(auraChatStore.appendMessage({
+          id: "art_error_" + Date.now(), sender: "ai", text: error.message,
+          drawingError: true, drawingMode: style,
+          drawingPrompt: error.retryable === false ? null : userMsg.text,
+          timestamp: new Date().toISOString()
+        }, targetMode));
+      } finally {
+        if (drawingRequest.current === controller) drawingRequest.current = null;
+        if (currentTurnSeq === turnSeqRef.current) setLoading(false);
+      }
+      return;
+    }
 
     timerRef.current = setInterval(() => {
       setElapsedTime((prev) => {
@@ -1005,6 +1054,7 @@ export function AuraAIFloating() {
           
           const liveMsg = {
             id: aiMsgId,
+            presentation: style,
             sender: "ai",
             text: cleanText,
             products: (partialData?.products && partialData.products.length > 0) ? partialData.products : [],
@@ -1080,6 +1130,7 @@ export function AuraAIFloating() {
           const cleanText = customerSafeAiText(finalData.text);
           const aiMsg = {
             id: aiMsgId,
+            presentation: style,
             sender: "ai",
             text: cleanText,
             products: finalData.products || [],
@@ -1205,6 +1256,7 @@ export function AuraAIFloating() {
 
     const prompt = "कृपया पिछले उत्तर को जहाँ से रुका था, वहीं से बिना कोई प्रारंभिक वाक्य या नमस्कार दोहराए आगे जारी रखें और पूरा करें। यदि उत्तर पहले ही पूर्ण हो चुका है, तो कुछ भी दोहराएं नहीं। (Please continue the rest of the answer seamlessly right from where it stopped without repeating any previous text).";
 
+    drawingRequest.current?.abort();
     auraAiClient.abortActiveStream();
     const currentTurnSeq = ++turnSeqRef.current;
     activeAiMsgIdRef.current = targetMsg.id;
@@ -1442,6 +1494,7 @@ export function AuraAIFloating() {
   // Start a new chat session with smooth fade-out and fade-in transition
   const handleNewChat = () => {
     if (isRefreshing) return;
+    drawingRequest.current?.abort();
     auraAiClient.abortActiveStream();
     turnSeqRef.current++;
     setLoading(false);
@@ -1768,7 +1821,7 @@ export function AuraAIFloating() {
                   {/* AI Name + Online Status + Language Info */}
                   <div className="aura-ai-header-info">
                     <div className="aura-ai-title">
-                      <span>{mode === "panditji" ? "AI पंडितजी" : "Aura Rudraksha"}</span>
+                      <span>Aura AI</span>
                     </div>
                   </div>
                 </div>
@@ -1862,6 +1915,7 @@ export function AuraAIFloating() {
                 <button
                   onClick={() => {
                     triggerHaptic("light");
+                    drawingRequest.current?.abort();
                     auraAiClient.abortActiveStream();
                     if (timerRef.current) {
                       clearInterval(timerRef.current);
@@ -1885,6 +1939,7 @@ export function AuraAIFloating() {
                 <button
                   onClick={() => {
                     triggerHaptic("light");
+                    drawingRequest.current?.abort();
                     auraAiClient.abortActiveStream();
                     if (timerRef.current) {
                       clearInterval(timerRef.current);
@@ -1906,57 +1961,67 @@ export function AuraAIFloating() {
                 </button>
               </div>
 
-              {/* Panditji workspace */}
-              {mode === "panditji" && (
+              <FloatingShortcuts
+                key={mode}
+                mode={mode}
+                onNew={() => {
+                  setShowVedicToolsModal(false);
+                  setShowBirthForm(false);
+                  setShowKundliProfile(false);
+                  handleNewChat();
+                }}
+                birthOpen={showBirthForm || showKundliProfile}
+                toolsActive={showVedicToolsModal}
+                onKundli={() => {
+                  setShowVedicToolsModal(false);
+                  if (mode !== "panditji") {
+                    stopBackgroundAiExecution();
+                    setErrorOccurred(false);
+                    setMode("panditji");
+                  }
+                  if (showBirthForm || showKundliProfile) {
+                    setShowBirthForm(false);
+                    setShowKundliProfile(false);
+                  } else if (activeBirthDetails) {
+                    setIsKundliCardCollapsed(false);
+                    setShowKundliProfile(true);
+                  } else {
+                    setShowBirthForm(true);
+                  }
+                }}
+                onSaved={() => setShowSavedKundaliModal(true)}
+                onNotes={() => {
+                  fetchNotes();
+                  setShowNotepad(true);
+                }}
+                onHistory={() => setShowChatHistoryModal(true)}
+                onVedic={tab => {
+                  setShowBirthForm(false);
+                  setShowKundliProfile(false);
+                  setVedicToolsTab(tab);
+                  setShowVedicToolsModal(true);
+                }}
+                onAsk={query => {
+                  setShowVedicToolsModal(false);
+                  handleSend(query);
+                }}
+                prefs={panditPrefs}
+                onPreference={patch => setPanditPrefs(auraChatStore.savePanditPreferences(patch))}
+                suggestions={dynamicSuggestions}
+                conversationId={conversationId}
+                sessions={savedPanditSessions}
+                onSession={id => {
+                  stopBackgroundAiExecution();
+                  const switched = auraChatStore.switchToSession(id, "panditji");
+                  if (switched) {
+                    setConversationId(switched.conversationId);
+                    setMessages(switched.messages);
+                    setSavedPanditSessions(auraChatStore.getSavedSessions("panditji"));
+                  }
+                }}
+              />
+              {mode === "panditji" && showKundliProfile && activeBirthDetails && (
                 <div className="aura-pandit-top-area">
-                  <AuraPanditWorkspacePanel
-                    compact
-                    onOpenNotes={() => {
-                      fetchNotes();
-                      setShowNotepad(true);
-                    }}
-                    conversationId={conversationId}
-                    savedSessions={savedPanditSessions}
-                    onNewChat={() => {
-                      auraAiClient.abortActiveStream();
-                      turnSeqRef.current++;
-                      setLoading(false);
-                      const { newConvId, messages: fresh } = auraChatStore.startNewSession("panditji");
-                      setConversationId(newConvId);
-                      setMessages(fresh);
-                      setSavedPanditSessions(auraChatStore.getSavedSessions("panditji"));
-                      emitToast("नया पंडित जी चैट बन गया", "success");
-                    }}
-                    onSelectSession={(sessId) => {
-                      auraAiClient.abortActiveStream();
-                      turnSeqRef.current++;
-                      setLoading(false);
-                      const switched = auraChatStore.switchToSession(sessId, "panditji");
-                      if (switched) {
-                        setConversationId(switched.conversationId);
-                        setMessages(switched.messages);
-                        setSavedPanditSessions(auraChatStore.getSavedSessions("panditji"));
-                      }
-                    }}
-                    onToggleBirthForm={() => setShowBirthForm((prev) => !prev)}
-                    onOpenSavedKundalis={() => setShowSavedKundaliModal(true)}
-                    onOpenHistory={() => setShowChatHistoryModal(true)}
-                    onSendQuickPrompt={(q) => handleSend(q)}
-                    panditPrefs={panditPrefs}
-                    onChangePanditPref={(patch) => {
-                      const next = auraChatStore.savePanditPreferences(patch);
-                      setPanditPrefs(next);
-                    }}
-                    onOpenVedicTool={(tabId) => {
-                      setVedicToolsTab(tabId || "milan");
-                      setShowVedicToolsModal(true);
-                    }}
-                    onOpenVedicTools={(tabId) => {
-                      setVedicToolsTab(tabId || "milan");
-                      setShowVedicToolsModal(true);
-                    }}
-                  />
-
                   <AuraActiveKundaliCard
                     activeBirthDetails={activeBirthDetails}
                     collapsed={isKundliCardCollapsed}
@@ -2166,7 +2231,7 @@ export function AuraAIFloating() {
                             }
                             return (
                               <>
-                                <div className="aura-ai-msg-text">
+                                <div className={`aura-ai-msg-text ${m.sender === "ai" ? presentationClass(m.presentation) + (streamingMsgId === m.id ? " is-writing" : "") : ""}`}>
                                   {!m.text && m.sender === "ai" ? (
                                     <div className="aura-ai-inline-thinking">
                                       <Sparkles size={13} className="text-[#C69A45]" />
@@ -2182,7 +2247,21 @@ export function AuraAIFloating() {
                                       defaultChartStyle={mode === "panditji" ? panditPrefs.chartStyle : "auto"}
                                     />
                                   )}
+                                  {m.drawing?.source === "nim-image" && !recentVisuals.current.has(m.id) && (
+                                    <small>चित्र देखने के लिए इसे फिर से बनाएँ।</small>
+                                  )}
+                                  {m.sender === "ai" && m.drawing && (m.drawing.source !== "nim-image" || recentVisuals.current.has(m.id)) && <FloatingDrawing drawing={m.drawing.source === "nim-image" ? recentVisuals.current.get(m.id) : m.drawing} onReady={() => {
+                                    const body = bodyScrollRef.current;
+                                    if (body && index === messages.length - 1 && !userHasScrolledUpRef.current) {
+                                      body.scrollTop = body.scrollHeight;
+                                    }
+                                  }} />}
                                 </div>
+                                {m.drawingPrompt && (m.drawingError || (m.drawing?.source === "nim-image" && !recentVisuals.current.has(m.id))) && (
+                                  <button type="button" className="aura-ai-retry-btn" onClick={() => handleSend(m.drawingPrompt, null, m.drawingMode || m.drawing?.mode)}>
+                                    फिर से बनाएँ
+                                  </button>
+                                )}
                                 {m.sender === "ai" && m.text && (
                                   <div className="aura-ai-voice-row">
                                     <VoiceReader text={customerSafeAiText(stripAuraKeywords(m.text))} />
@@ -2600,6 +2679,7 @@ export function AuraAIFloating() {
                           </div>
                         </div>
                       </div>
+                      <div id={`photo-after-${m.id}`} className="aura-photo-slot" />
                     </React.Fragment>
                   );
                 })}
@@ -2636,17 +2716,10 @@ export function AuraAIFloating() {
                     e.preventDefault();
                     handleSend();
                   }}
-                  className="aura-ai-input-box"
+                  className="aura-ai-input-box aura-compose"
                 >
-                  <button
-                    type="button"
-                    onClick={handleMicToggle}
-                    className={`aura-ai-mic-btn ${isListening ? "listening" : ""}`}
-                    title={isListening ? "Stop listening" : "Voice input"}
-                    aria-label="Voice input"
-                  >
-                    {isListening ? <MicOff size={13} className="aura-ai-mic-pulse" /> : <Mic size={13} />}
-                  </button>
+                  <ChatPresentationSelector compact value={answerStyle} onChange={setAnswerStyle} />
+                  <SketchPhotoTool key={mode + conversationId} compact afterId={messages.at(-1)?.id} bodyRef={bodyScrollRef} />
                   <textarea
                     ref={textareaRef}
                     value={input}
@@ -2660,21 +2733,25 @@ export function AuraAIFloating() {
                         handleSend();
                       }
                     }}
-                    placeholder={
-                      isListening
-                        ? "Listening... boliyen..."
-                        : mode === "panditji"
-                        ? "Poochiye Panditji se — Rashi, Rudraksha, Dharan Vidhi..."
-                        : "Poochiye — jaise '₹1000 ke andar Rudraksha'..."
-                    }
+                    placeholder={isListening ? "बोलिए…" : "अपना प्रश्न लिखें…"}
                     rows={1}
                     aria-label="अपना प्रश्न लिखें"
                     className="aura-ai-input-field aura-ai-textarea"
                   />
+                  <button
+                    type="button"
+                    onClick={handleMicToggle}
+                    className={`aura-ai-mic-btn ${isListening ? "listening" : ""}`}
+                    title={isListening ? "Stop listening" : "Voice input"}
+                    aria-label="Voice input"
+                  >
+                    {isListening ? <MicOff size={13} className="aura-ai-mic-pulse" /> : <Mic size={13} />}
+                  </button>
                   {loading && !input.trim() ? (
                     <button
                       type="button"
                       onClick={() => {
+                        drawingRequest.current?.abort();
                         auraAiClient.abortActiveStream();
                         turnSeqRef.current++;
                         setLoading(false);
@@ -2726,6 +2803,7 @@ export function AuraAIFloating() {
                   mode={mode}
                   onSwitchMode={(nextMode) => {
                     triggerHaptic("light");
+                    drawingRequest.current?.abort();
                     auraAiClient.abortActiveStream();
                     if (timerRef.current) {
                       clearInterval(timerRef.current);
@@ -2740,6 +2818,7 @@ export function AuraAIFloating() {
                   savedSessions={savedPanditSessions}
                   onNewChat={handleNewChat}
                   onSelectSession={(sessId) => {
+                    drawingRequest.current?.abort();
                     auraAiClient.abortActiveStream();
                     turnSeqRef.current++;
                     setLoading(false);

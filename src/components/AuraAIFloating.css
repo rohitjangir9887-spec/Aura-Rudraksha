@@ -274,3 +274,39 @@
     min-height: 36px !important;
   }
 }
+
+#aura-ai-floating-panel .aura-ai-header {
+  min-height: 44px;
+  height: 44px;
+  flex: none;
+}
+#aura-ai-floating-panel .aura-shortcuts-row button {
+  min-height: 40px;
+  font-size: 10px;
+}
+#aura-ai-floating-panel .aura-shortcuts-row button svg {
+  width: 14px;
+  height: 14px;
+}
+#aura-ai-floating-panel .aura-ai-msg-text.chat-answer-handwriting {
+  font-family: Kalam, Caveat, "Noto Sans Devanagari", cursive;
+  line-height: 1.75;
+  background-image: repeating-linear-gradient(transparent 0 1.68em, #956b3c20 1.68em 1.75em);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #aura-ai-floating-panel .chat-answer-handwriting.is-writing::after {
+    content: "✎";
+    display: inline-block;
+    color: var(--aura-window-gold);
+    animation: aura-pencil .65s ease-in-out infinite alternate;
+  }
+  @keyframes aura-pencil {
+    to { transform: translate(3px, -2px); }
+  }
+}
+
+@font-face {
+  font-family: Kalam;
+  src: url("/fonts/kalam/Kalam-Regular.ttf") format("truetype");
+  font-display: swap;
+}
