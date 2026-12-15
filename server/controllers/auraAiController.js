@@ -2355,6 +2355,7 @@ export function generateSmartCustomerFallbackResponse(message = "", matchedProdu
  * Main Chat Endpoint for Aura AI & AI Pandit Ji (NVIDIA NIM Strictly Enforced & SSE Streaming Supported)
  */
 export async function chatAuraAI(req, res, next) {
+  const requestStartedAt = Date.now();
   try {
     const {
       message,
@@ -3473,10 +3474,10 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       // Prune initial context messages if token count is near ~8000 words limit
       const prunedNimMessages = pruneMessagesForTokenLimit(nimMessages, 8000);
 
-      // Separate fast first-token failover deadline from full streaming completion budget so long answers never stop mid-sentence
+      // Leave time for response finalization within the serverless execution limit.
       const STREAM_FIRST_TOKEN_TIMEOUT_MS = 8500;
-      const firstTokenDeadline = Date.now() + 20000;
-      const streamCompletionDeadline = Date.now() + 55000;
+      const firstTokenDeadline = requestStartedAt + 18000;
+      const streamCompletionDeadline = requestStartedAt + 24000;
 
       // Resolve website-wide active model (honors Admin's saved choice across both NVIDIA NIM & Gemini)
       const activeWebsiteModel = await resolveActiveWebsiteAiModel();
@@ -3587,7 +3588,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
             streamIdleTimer = setTimeout(() => {
               if (!receivedAnyVisibleChunk) firstTokenTimedOut = true;
               modelAbort.abort(new Error(receivedAnyVisibleChunk ? "NIM_CHUNK_STALL" : "NIM_FIRST_TOKEN_TIMEOUT"));
-            }, ms);
+            }, Math.max(1, Math.min(ms, streamCompletionDeadline - Date.now())));
           };
 
           try {
