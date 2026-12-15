@@ -310,6 +310,7 @@ export const auraChatStore = {
       const existingMatch = profile.id ? existingList.find(k => k.id === profile.id) : null;
 
       const newProf = {
+        ...(existingMatch || {}),
         id: profile.id || existingMatch?.id || `prof_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         name: cleanName,
         dob: cleanDob,
@@ -330,7 +331,8 @@ export const auraChatStore = {
       localStorage.setItem(kundaliKey, JSON.stringify(updated));
 
       const currentActive = this.getVerifiedBirthDetails();
-      if (!currentActive || currentActive.id === newProf.id || currentActive.dob === newProf.dob) {
+      if (!currentActive || currentActive.id === newProf.id ||
+          (!currentActive.id && currentActive.dob === newProf.dob && this.cleanKundaliName(currentActive.name || "").toLowerCase() === cleanName.toLowerCase())) {
         localStorage.setItem(`aura_ai_birth_details_${uid}`, JSON.stringify(newProf));
         window.dispatchEvent(new CustomEvent("aura_ai_birth_details_updated", { detail: { uid, details: newProf } }));
       }

@@ -228,6 +228,16 @@
 }
 
 @media (max-width: 480px) {
+  .aura-floating-design .aura-ai-panel-compact {
+    height: min(690px, calc(100dvh - 90px));
+    max-height: calc(100dvh - 90px);
+  }
+  .aura-floating-design .aura-ai-mode-bar { padding: 3px 7px; }
+  .aura-floating-design .aura-ai-mode-btn { min-height: 40px; font-size: 11px; }
+  .aura-floating-design .aura-pandit-kundli-controls { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+  .aura-floating-design .aura-pandit-ctrl-btn { min-height: 40px; padding: 2px; gap: 2px; font-size: 10px; }
+  .aura-floating-design .aura-pandit-ctrl-btn svg { width: 14px; height: 14px; }
+  .aura-floating-design .aura-pandit-top-area { padding-block: 3px; }
   .aura-floating-design .aura-ai-header-back-btn {
     min-width: 25px;
     padding-inline: 3px;

@@ -1910,6 +1910,7 @@ export function AuraAIFloating() {
               {mode === "panditji" && (
                 <div className="aura-pandit-top-area">
                   <AuraPanditWorkspacePanel
+                    compact
                     onOpenNotes={() => {
                       fetchNotes();
                       setShowNotepad(true);
