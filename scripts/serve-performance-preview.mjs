@@ -28,6 +28,19 @@ app.get("/api/banners", (_req, res) => res.json({ success: true, data: [
 ] }));
 app.get("/api/settings", (_req, res) => res.json({ success: true, data: {} }));
 app.get("/api/health", (_req, res) => res.json({ status: "ok", database: "connected" }));
+app.post("/api/aura-ai/chat", (req, res) => {
+  req.resume();
+  if (req.query.stream !== "true") {
+    return res.json({ success: true, data: { text: "The chat fixture reply is complete." } });
+  }
+  res.setHeader("Content-Type", "text/event-stream");
+  res.write('data: {"type":"chunk","delta":"The chat fixture reply is still streaming."}\n\n');
+  res.flush();
+  const timer = setTimeout(() => {
+    res.end('data: {"type":"final","data":{"text":"The chat fixture reply is complete."}}\n\n');
+  }, 12000);
+  res.once("close", () => clearTimeout(timer));
+});
 app.use("/api", (_req, res) => res.json({ success: true, data: [] }));
 app.use(express.static(dist));
 app.get(["/shop", "/product/:id", "/cart", "/aura-ai"], (_req, res) => res.sendFile("index.html", { root: dist }));

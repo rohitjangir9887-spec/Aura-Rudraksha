@@ -1,5 +1,5 @@
 import { getProductPrimaryImage } from "../lib/imageUtils";
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { 
   Sparkles, 
@@ -81,9 +81,6 @@ export function AuraAIPage() {
   const [activeOffers, setActiveOffers] = useState([]);
   const [isFloatingDismissed, setIsFloatingDismissed] = useState(() => auraChatStore.isFloatingDismissed());
   const [mobileTab, setMobileTab] = useState("chat"); // "chat" | "topics" | "deals"
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [refreshPhase, setRefreshPhase] = useState("idle"); // "idle" | "fading-out" | "fading-in"
-  const [showRefreshToast, setShowRefreshToast] = useState(false);
   const [showChatHistoryModal, setShowChatHistoryModal] = useState(false);
   const [showSavedKundaliModal, setShowSavedKundaliModal] = useState(false);
   const [showVedicToolsModal, setShowVedicToolsModal] = useState(false);
@@ -155,7 +152,9 @@ export function AuraAIPage() {
   const [lastUserQuery, setLastUserQuery] = useState("");
   const [activePassCount, setActivePassCount] = useState(0);
   const [streamingMsgId, setStreamingMsgId] = useState(null);
+  const isGenerating = loading || Boolean(streamingMsgId);
   const timerRef = useRef(null);
+  const pendingPromptTimerRef = useRef(null);
 
   const cart = useCart();
   const messagesEndRef = useRef(null);
@@ -166,6 +165,21 @@ export function AuraAIPage() {
   const autoContinuationCountRef = useRef(0);
   const activeAiMsgIdRef = useRef(null);
   const skipNextModeResetRef = useRef(false);
+
+  const stopGeneration = useCallback(() => {
+    auraAiClient.abortActiveStream();
+    turnSeqRef.current++;
+    activeAiMsgIdRef.current = null;
+    autoContinuationCountRef.current = 0;
+    clearTimeout(pendingPromptTimerRef.current);
+    pendingPromptTimerRef.current = null;
+    clearInterval(timerRef.current);
+    timerRef.current = null;
+    setLoading(false);
+    setStreamingMsgId(null);
+    setActivePassCount(0);
+    setErrorOccurred(false);
+  }, []);
 
   const handlePanditPrefChange = (patch) => {
     const updated = auraChatStore.savePanditPreferences(patch);
@@ -222,6 +236,25 @@ export function AuraAIPage() {
     handleSend(promptText, saved);
   };
 
+  // Update messages when switching mode (e.g. standard vs panditji) without aborting auto-promoted active sends
+  useEffect(() => {
+    if (skipNextModeResetRef.current) {
+      skipNextModeResetRef.current = false;
+      return;
+    }
+    stopGeneration();
+    const msgs = auraChatStore.getMessages(mode);
+    setMessages(msgs);
+    if (mode === "panditji") {
+      setSavedPanditSessions(auraChatStore.getSavedSessions("panditji"));
+    }
+    requestAnimationFrame(() => {
+      if (chatScrollContainerRef.current) {
+        chatScrollContainerRef.current.scrollTop = chatScrollContainerRef.current.scrollHeight;
+      }
+    });
+  }, [mode, stopGeneration]);
+
   // Check for pending prompts and birth details (e.g. from RudrakshaCalculator)
   useEffect(() => {
     try {
@@ -240,47 +273,20 @@ export function AuraAIPage() {
           setActiveBirthDetails(parsedDetails);
           auraChatStore.saveVerifiedBirthDetails(parsedDetails);
         }
-        setTimeout(() => {
+        pendingPromptTimerRef.current = setTimeout(() => {
+          pendingPromptTimerRef.current = null;
           handleSend(pendingPrompt, parsedDetails);
         }, 150);
       }
     } catch (_) {}
   }, []);
 
-  // Update messages when switching mode (e.g. standard vs panditji) without aborting auto-promoted active sends
-  useEffect(() => {
-    if (skipNextModeResetRef.current) {
-      skipNextModeResetRef.current = false;
-      return;
-    }
-    auraAiClient.abortActiveStream();
-    turnSeqRef.current++;
-    setLoading(false);
-    setErrorOccurred(false);
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-    const msgs = auraChatStore.getMessages(mode);
-    setMessages(msgs);
-    if (mode === "panditji") {
-      setSavedPanditSessions(auraChatStore.getSavedSessions("panditji"));
-    }
-    requestAnimationFrame(() => {
-      if (chatScrollContainerRef.current) {
-        chatScrollContainerRef.current.scrollTop = chatScrollContainerRef.current.scrollHeight;
-      }
-    });
-  }, [mode]);
-
   // Handle Auth changes safely without aborting live turns on transient auth refresh
   useEffect(() => {
     let isMounted = true;
     const unsub = authClient.onAuthStateChanged(async (currentUser) => {
       const syncResult = auraChatStore.syncAuthSession(currentUser, mode);
-      if (syncResult?.accountSwitched) {
-        auraAiClient.abortActiveStream();
-      }
+      if (isMounted && syncResult?.accountSwitched) stopGeneration();
       if (isMounted) {
         if (syncResult?.accountSwitched && Array.isArray(syncResult.messages) && syncResult.messages.length > 0) {
           setMessages(syncResult.messages);
@@ -294,11 +300,15 @@ export function AuraAIPage() {
     return () => {
       isMounted = false;
       if (typeof unsub === "function") unsub();
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-      }
     };
-  }, [mode]);
+  }, [mode, stopGeneration]);
+
+  useEffect(() => () => {
+    turnSeqRef.current++;
+    if (activeAiMsgIdRef.current) auraAiClient.abortActiveStream();
+    clearInterval(timerRef.current);
+    clearTimeout(pendingPromptTimerRef.current);
+  }, []);
 
   // Auto-grow textarea height on input change
   useEffect(() => {
@@ -570,30 +580,22 @@ export function AuraAIPage() {
             setShowBirthForm(false);
             setIsKundliCardCollapsed(true);
           }
+          if (!cleanText.trim()) return;
           setStatusText(targetMode === "panditji" ? "✍️ वैदिक परामर्श लिखा जा रहा है..." : "✍️ उत्तर लिखा जा रहा है...");
-          setMessages((prev) => {
-            if (currentTurnSeq !== turnSeqRef.current) return prev;
-            const idx = prev.findIndex((m) => m.id === aiMsgId);
-            const existing = idx >= 0 ? prev[idx] : null;
-            const liveMsg = {
-              id: aiMsgId,
-              sender: "ai",
-              text: cleanText,
-              products: (partialData?.products && partialData.products.length > 0) ? partialData.products : (existing?.products || []),
-              coupons: (partialData?.coupons && partialData.coupons.length > 0) ? partialData.coupons : (existing?.coupons || []),
-              orderInfo: partialData?.orderInfo || existing?.orderInfo || null,
-              requiresHuman: Boolean(partialData?.requiresHuman || existing?.requiresHuman),
-              quickReplies: (partialData?.quickReplies && partialData.quickReplies.length > 0) ? partialData.quickReplies : (existing?.quickReplies || []),
-              kundali: partialData?.kundali || existing?.kundali || null,
-              timestamp: existing?.timestamp || new Date().toISOString()
-            };
-            if (idx >= 0) {
-              const clone = [...prev];
-              clone[idx] = liveMsg;
-              return clone;
-            }
-            return [...prev, liveMsg];
-          });
+          const existing = auraChatStore.getMessages(targetMode).find(message => message.id === aiMsgId);
+          const liveMsg = {
+            id: aiMsgId,
+            sender: "ai",
+            text: cleanText,
+            products: partialData?.products?.length ? partialData.products : (existing?.products || []),
+            coupons: partialData?.coupons?.length ? partialData.coupons : (existing?.coupons || []),
+            orderInfo: partialData?.orderInfo || existing?.orderInfo || null,
+            requiresHuman: Boolean(partialData?.requiresHuman || existing?.requiresHuman),
+            quickReplies: partialData?.quickReplies?.length ? partialData.quickReplies : (existing?.quickReplies || []),
+            kundali: partialData?.kundali || existing?.kundali || null,
+            timestamp: existing?.timestamp || new Date().toISOString()
+          };
+          setMessages(auraChatStore.upsertMessage(liveMsg, targetMode));
         },
         onDone: (finalData) => {
           if (currentTurnSeq !== turnSeqRef.current) return;
@@ -662,7 +664,7 @@ export function AuraAIPage() {
           setLoading(false);
 
           // Automatic background continuation when response appears cut off
-          if (currentTurnSeq === turnSeqRef.current && isAuraResponseIncomplete(cleanText, targetMode)) {
+          if (!finalData.isStaticFallback && currentTurnSeq === turnSeqRef.current && isAuraResponseIncomplete(cleanText, targetMode)) {
             autoContinuationCountRef.current = 1;
             setTimeout(() => {
               if (currentTurnSeq === turnSeqRef.current) {
@@ -672,42 +674,11 @@ export function AuraAIPage() {
             return;
           }
           autoContinuationCountRef.current = 0;
+          activeAiMsgIdRef.current = null;
           setStreamingMsgId((prev) => (prev === aiMsgId ? null : prev));
         },
-        onError: (err) => {
-          if (currentTurnSeq !== turnSeqRef.current) return;
-          console.warn("Stream error in full-page Aura AI:", err);
-          const fallbackText = "Namaste 🙏 Server se connect karne mein samasya aayi. Hamare live catalog ke sabhi Rudraksha lab-tested aur energized hain. Kripya punah prayas karein.";
-          
-          setMessages((prev) => {
-            const idx = prev.findIndex((m) => m.id === aiMsgId);
-            const existing = idx >= 0 ? prev[idx] : null;
-            const hasStreamedText = Boolean(existing && existing.text && existing.text.trim().length > 0);
-            if (!hasStreamedText) {
-              setErrorOccurred(true);
-            }
-            const finalMsgText = hasStreamedText ? existing.text : fallbackText;
-            const updatedMsg = {
-              id: aiMsgId,
-              sender: "ai",
-              text: finalMsgText,
-              requiresHuman: !hasStreamedText,
-              timestamp: existing?.timestamp || new Date().toISOString()
-            };
-            auraChatStore.upsertMessage(updatedMsg, targetMode);
-            if (idx >= 0) {
-              const clone = [...prev];
-              clone[idx] = updatedMsg;
-              return clone;
-            }
-            return [...prev, updatedMsg];
-          });
-          setLoading(false);
-          setStreamingMsgId((prev) => (prev === aiMsgId ? null : prev));
-          if (timerRef.current) {
-            clearInterval(timerRef.current);
-            timerRef.current = null;
-          }
+        onError: () => {
+          if (currentTurnSeq === turnSeqRef.current) setErrorOccurred(true);
         }
       });
     } catch (err) {
@@ -822,31 +793,20 @@ export function AuraAIPage() {
             setErrorOccurred(false);
           }
           setStatusText(mode === "panditji" ? `वैदिक परामर्श पूरा लिखा जा रहा है (${autoPassNumber + 1}/${maxPasses})...` : `Writing answer (${autoPassNumber + 1}/${maxPasses})...`);
-          const merged = smartMergeContinuation(baseText, cleanAccumulated);
-          setMessages((prev) => {
-            if (currentTurnSeq !== turnSeqRef.current) return prev;
-            const idx = prev.findIndex((m) => m.id === aiMsgId);
-            const existing = idx >= 0 ? prev[idx] : null;
-            const liveMsg = {
-              ...(existing || targetMsg),
-              id: aiMsgId,
-              sender: "ai",
-              text: merged,
-              products: (partialData?.products && partialData.products.length > 0) ? partialData.products : (existing?.products || []),
-              coupons: (partialData?.coupons && partialData.coupons.length > 0) ? partialData.coupons : (existing?.coupons || []),
-              orderInfo: partialData?.orderInfo || existing?.orderInfo || null,
-              requiresHuman: Boolean(partialData?.requiresHuman || existing?.requiresHuman),
-              quickReplies: (partialData?.quickReplies && partialData.quickReplies.length > 0) ? partialData.quickReplies : (existing?.quickReplies || []),
-              kundali: partialData?.kundali || existing?.kundali || targetMsg.kundali || null,
-              timestamp: existing?.timestamp || new Date().toISOString()
-            };
-            if (idx >= 0) {
-              const clone = [...prev];
-              clone[idx] = liveMsg;
-              return clone;
-            }
-            return [...prev, liveMsg];
-          });
+          if (!cleanAccumulated.trim()) return;
+          const existing = auraChatStore.getMessages(mode).find(message => message.id === aiMsgId) || targetMsg;
+          const liveMsg = {
+            ...existing,
+            text: smartMergeContinuation(baseText, cleanAccumulated),
+            products: partialData?.products?.length ? partialData.products : (existing.products || []),
+            coupons: partialData?.coupons?.length ? partialData.coupons : (existing.coupons || []),
+            orderInfo: partialData?.orderInfo || existing.orderInfo || null,
+            requiresHuman: Boolean(partialData?.requiresHuman || existing.requiresHuman),
+            quickReplies: partialData?.quickReplies?.length ? partialData.quickReplies : (existing.quickReplies || []),
+            kundali: partialData?.kundali || existing.kundali || null,
+            timestamp: existing.timestamp || new Date().toISOString()
+          };
+          setMessages(auraChatStore.upsertMessage(liveMsg, mode));
         },
         onDone: (finalData) => {
           if (currentTurnSeq !== turnSeqRef.current) return;
@@ -854,6 +814,7 @@ export function AuraAIPage() {
             clearInterval(timerRef.current);
             timerRef.current = null;
           }
+          if (finalData.isStaticFallback) return;
           const cleanFinal = customerSafeAiText(finalData.text || "");
           const finalMerged = smartMergeContinuation(baseText, cleanFinal);
           const hasNewContent = finalMerged.length > baseText.length + 10;
@@ -885,7 +846,7 @@ export function AuraAIPage() {
 
           // Automated background continuation: Continue up to 10 passes for big chats if still incomplete
           const nextPass = autoPassNumber + 1;
-          const shouldContinue = hasNewContent && isAuraResponseIncomplete(finalMerged, mode) && nextPass < maxPasses;
+          const shouldContinue = !finalData.isStaticFallback && hasNewContent && isAuraResponseIncomplete(finalMerged, mode) && nextPass < maxPasses;
 
           if (shouldContinue) {
             autoContinuationCountRef.current = nextPass;
@@ -939,40 +900,12 @@ export function AuraAIPage() {
     }
   };
 
-  // Start a new chat session with smooth fade-out and fade-in transition
   const handleNewChat = () => {
-    if (isRefreshing) return;
-    auraAiClient.abortActiveStream();
-    turnSeqRef.current++;
-    activeAiMsgIdRef.current = null;
-    setStreamingMsgId(null);
-    setLoading(false);
-    setErrorOccurred(false);
-    setStatusText(mode === "panditji" ? "गणित व नक्षत्र गणना..." : "Thinking...");
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-
-    setIsRefreshing(true);
-    setRefreshPhase("fading-out");
-    setShowRefreshToast(true);
-
-    setTimeout(() => {
-      const { newConvId, messages: updatedMsgs } = auraChatStore.startNewSession(mode);
-      setConversationId(newConvId);
-      setMessages(updatedMsgs);
-      setRefreshPhase("fading-in");
-
-      setTimeout(() => {
-        setIsRefreshing(false);
-        setRefreshPhase("idle");
-      }, 320);
-    }, 180);
-
-    setTimeout(() => {
-      setShowRefreshToast(false);
-    }, 1400);
+    stopGeneration();
+    const { newConvId, messages: updatedMsgs } = auraChatStore.startNewSession(mode);
+    setConversationId(newConvId);
+    setMessages(updatedMsgs);
+    setShowJumpToBottom(false);
   };
 
   const handleToggleFloatingButton = () => {
@@ -1263,10 +1196,9 @@ export function AuraAIPage() {
                 <button
                   type="button"
                   onClick={handleNewChat}
-                  className={`aura-ai-btn-icon aura-ai-btn-newchat ${isRefreshing ? "aura-ai-btn-refreshing" : ""}`}
+                  className="aura-ai-btn-icon aura-ai-btn-newchat"
                   title="Reset / New Chat Session"
                   aria-label="Reset Chat"
-                  disabled={isRefreshing}
                 >
                   <RotateCcw size={13} strokeWidth={2.1} />
                 </button>
@@ -1336,9 +1268,7 @@ export function AuraAIPage() {
                 savedSessions={savedPanditSessions}
                 onNewChat={handleNewChat}
                 onSelectSession={(sessId) => {
-                  auraAiClient.abortActiveStream();
-                  turnSeqRef.current++;
-                  setLoading(false);
+                  stopGeneration();
                   const switched = auraChatStore.switchToSession(sessId, "panditji");
                   if (switched) {
                     setConversationId(switched.conversationId);
@@ -1387,9 +1317,7 @@ export function AuraAIPage() {
                   conversationId={conversationId}
                   savedSessions={savedPanditSessions}
                   onNewChat={() => {
-                    auraAiClient.abortActiveStream();
-                    turnSeqRef.current++;
-                    setLoading(false);
+                    stopGeneration();
                     const { newConvId, messages: fresh } = auraChatStore.startNewSession("panditji");
                     setConversationId(newConvId);
                     setMessages(fresh);
@@ -1397,9 +1325,7 @@ export function AuraAIPage() {
                     emitToast("नया पंडित जी चैट बन गया", "success");
                   }}
                   onSelectSession={(sessId) => {
-                    auraAiClient.abortActiveStream();
-                    turnSeqRef.current++;
-                    setLoading(false);
+                    stopGeneration();
                     const switched = auraChatStore.switchToSession(sessId, "panditji");
                     if (switched) {
                       setConversationId(switched.conversationId);
@@ -1542,23 +1468,9 @@ export function AuraAIPage() {
               </div>
             )}
 
-            {/* Refresh Toast Banner */}
-            {showRefreshToast && (
-              <div className="aura-ai-refresh-toast aura-gpu-slide-in" style={{ top: '65px' }}>
-                <Sparkles size={13} className="aura-refresh-spinner" />
-                <span>Nayi Vedic Consultation shuru ho rahi hai...</span>
-              </div>
-            )}
-
-            {/* Messages Thread with Full History Display & Smooth Refresh Transitions */}
+            {/* Messages Thread */}
             <div 
-              className={`aura-ai-page-messages ${
-                refreshPhase === "fading-out" 
-                  ? "aura-ai-refresh-fading-out" 
-                  : refreshPhase === "fading-in" 
-                  ? "aura-ai-refresh-fading-in" 
-                  : ""
-              }`} 
+              className="aura-ai-page-messages"
               ref={chatScrollContainerRef}
               onScroll={handleScroll}
               onWheel={handleWheel}
@@ -1932,14 +1844,30 @@ export function AuraAIPage() {
                 }}
                 className="aura-ai-page-form"
               >
-                <button
-                  type="button"
-                  onClick={toggleVoice}
-                  className={`aura-ai-voice-btn ${isListening ? "listening" : ""}`}
-                  title={isListening ? "Listening... Speak now" : "Voice input (Hindi/English)"}
-                >
-                  {isListening ? <MicOff size={16} /> : <Mic size={16} />}
-                </button>
+                {isGenerating ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopGeneration();
+                      emitToast("Response stopped.", "info");
+                    }}
+                    className="aura-ai-voice-btn aura-ai-stop-btn"
+                    aria-label="Stop generation"
+                    title="Stop generation"
+                  >
+                    <span aria-hidden="true" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={toggleVoice}
+                    className={`aura-ai-voice-btn ${isListening ? "listening" : ""}`}
+                    aria-label={isListening ? "Stop listening" : "Voice input"}
+                    title={isListening ? "Listening... Speak now" : "Voice input (Hindi/English)"}
+                  >
+                    {isListening ? <MicOff size={16} /> : <Mic size={16} />}
+                  </button>
+                )}
                 <textarea
                   ref={textareaRef}
                   value={input}
@@ -1958,37 +1886,9 @@ export function AuraAIPage() {
                   aria-label="अपना प्रश्न लिखें"
                   className="aura-ai-page-input aura-ai-textarea"
                 />
-                {loading && !input.trim() ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      auraAiClient.abortActiveStream();
-                      turnSeqRef.current++;
-                      setLoading(false);
-                      setErrorOccurred(false);
-                      setStatusText("Stopped");
-                      if (timerRef.current) {
-                        clearInterval(timerRef.current);
-                        timerRef.current = null;
-                      }
-                    }}
-                    className="aura-ai-page-send animate-pulse"
-                    style={{ background: "#c62828", color: "white", display: "flex", alignItems: "center", justifyContent: "center" }}
-                    aria-label="Stop generation"
-                    title="Stop generation"
-                  >
-                    <span style={{ width: "8px", height: "8px", background: "white", borderRadius: "1px", display: "block" }} />
-                  </button>
-                ) : (
-                  <button
-                    type="submit"
-                    disabled={!input.trim()}
-                    className="aura-ai-page-send"
-                    aria-label="Send query"
-                  >
-                    <Send size={15} />
-                  </button>
-                )}
+                <button type="submit" disabled={!input.trim()} className="aura-ai-page-send" aria-label="Send query">
+                  <Send size={15} />
+                </button>
               </form>
               {errorOccurred && lastUserQuery && (
                 <div className="aura-ai-retry-banner" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "6px 12px", background: "#fef2f2", borderTop: "1px solid #fee2e2", borderBottom: "1px solid #fee2e2", fontSize: "11px", color: "#991b1b" }}>
@@ -2118,6 +2018,7 @@ export function AuraAIPage() {
         onClose={() => setShowChatHistoryModal(false)}
         currentMode={mode}
         onSelectSession={(session) => {
+          stopGeneration();
           const convId = typeof session === "string" ? session : session?.id;
           if (convId) {
             auraChatStore.setConversationId(convId);

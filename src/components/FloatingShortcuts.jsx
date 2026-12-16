@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import {
   Bookmark, Calendar, ChevronRight, Plus, Clock, Compass, Gift, Hash, HeartHandshake,
   History, MessageCircle, Package, Search, ShieldCheck, ShoppingCart, Sparkles, SquarePen,
@@ -16,33 +16,36 @@ export function FloatingShortcuts({
   const menu = useRef(null);
   const pandit = mode === "panditji";
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
-    const panel = root.current.closest(".aura-ai-panel");
+    const anchor = root.current;
+    const popup = menu.current;
+    const panel = anchor?.closest(".aura-ai-panel");
+    if (!panel || !popup) return;
     const fit = () => {
-      menu.current.style.maxHeight = Math.max(72,
-        panel.getBoundingClientRect().bottom - menu.current.getBoundingClientRect().top - 8
+      popup.style.maxHeight = Math.max(0,
+        panel.getBoundingClientRect().bottom - popup.getBoundingClientRect().top - 8
       ) + "px";
     };
     fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(panel);
-    observer.observe(root.current);
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
+    observer?.observe(panel);
+    observer?.observe(anchor);
     const outside = e => {
-      if (!root.current.contains(e.target)) setOpen(false);
+      if (!anchor.contains(e.target)) setOpen(false);
     };
     const escape = e => {
       if (e.key === "Escape") {
         e.stopPropagation();
         setOpen(false);
-        trigger.current.focus();
+        trigger.current?.focus();
       }
     };
     document.addEventListener("keydown", escape, true);
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", outside);
     return () => {
-      observer.disconnect();
+      observer?.disconnect();
       document.removeEventListener("keydown", escape, true);
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", outside);

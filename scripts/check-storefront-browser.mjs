@@ -8,6 +8,17 @@ const browser = await chromium.launch({
   headless: true
 });
 
+async function checkStopWhileTyping(panel, input) {
+  const partial = panel.getByText("The chat fixture reply is still streaming.", { exact: true });
+  await partial.waitFor({ state: "visible" });
+  const stop = panel.getByRole("button", { name: "Stop generation" });
+  await input.fill("Draft question after this reply");
+  await stop.click();
+  await stop.waitFor({ state: "hidden" });
+  assert.equal(await input.inputValue(), "Draft question after this reply");
+  assert.equal(await partial.isVisible(), true);
+}
+
 async function checkFloatingAssistant(page) {
   await page.getByRole("button", { name: "Open Aura AI Shopping and Vedic Guide" }).click();
   const panel = page.locator("#aura-ai-floating-panel");
@@ -58,6 +69,30 @@ async function checkFloatingAssistant(page) {
     "Sent text in the floating chat should be black"
   );
 
+  await checkStopWhileTyping(panel, input);
+  const mobile = page.viewportSize().width < 768;
+  if (mobile) {
+    await page.evaluate(() => {
+      Object.defineProperty(window.visualViewport, "height", { configurable: true, value: 310 });
+      window.visualViewport.dispatchEvent(new Event("resize"));
+    });
+  }
+  await panel.getByRole("button", { name: "Expand", exact: true }).click();
+  if (mobile) {
+    const send = await panel.getByRole("button", { name: "Send message" }).boundingBox();
+    assert.ok(send && send.y + send.height <= 310, "Expanded composer should stay above the keyboard");
+  }
+  await panel.getByRole("button", { name: "Restore compact window" }).click();
+  if (mobile) {
+    await page.evaluate(() => {
+      delete window.visualViewport.height;
+      window.visualViewport.dispatchEvent(new Event("resize"));
+    });
+  }
+  await shortcuts.getByRole("button", { name: "New", exact: true }).click();
+  await sentText.waitFor({ state: "hidden" });
+  await panel.getByRole("button", { name: "Send message" }).click();
+  await panel.getByText("Draft question after this reply", { exact: true }).waitFor();
   await panel.getByRole("button", { name: "Close", exact: true }).click();
   await panel.waitFor({ state: "hidden" });
 }
@@ -77,6 +112,7 @@ async function checkFullPageAssistant(page) {
   const message = page.locator(".user-msg .aura-ai-page-text").getByText("How should I store it?", { exact: true });
   await message.waitFor({ state: "visible" });
   assert.equal(await message.evaluate(element => getComputedStyle(element).color), "rgb(0, 0, 0)");
+  await checkStopWhileTyping(page, input);
 }
 
 async function checkStorefront(width, height) {

@@ -350,6 +350,14 @@ export const auraAiClient = {
     if (signal?.aborted) cancel();
     else signal?.addEventListener("abort", cancel, { once: true });
 
+    const requestController = new AbortController();
+    const cancelRequest = () => requestController.abort();
+    thisController.signal.addEventListener("abort", cancelRequest, { once: true });
+    const streamTimeout = setTimeout(cancelRequest, 65000);
+    const wasStopped = () => thisController.signal.aborted || thisSeq !== activeStreamSeq;
+    let targetMode = mode;
+    let effectiveBirthDetails = birthDetails;
+
     const processLine = (line) => {
       if (thisController.signal.aborted || thisSeq !== activeStreamSeq) return;
       const trimmed = line.trim();
@@ -396,8 +404,8 @@ export const auraAiClient = {
         mode === "panditji" ||
         /kundli|kundali|horoscope|birth chart|rashi|nakshatra|graha|dasha|mahadasha|antardasha|lagna|astrology|jyotish|dob|janma|milan|gun milan|ashtakoot|mulank|bhagyank|numerology|panchang|muhurat|rahu kaal|chakra|kaal sarp|pitra|kemadruma|sade sati|dhaiya|lal kitab|bhava|महादशा|अंतर्दशा|विंशोत्तरी|दशा|कुंडली|जन्मपत्रिका|राशि|नक्षत्र|लग्न|मांगलिक|साढ़े साती|साढ़े साती|ग्रह|दोष|भविष्य|विवाह योग|करियर योग|भाग्य|किस की महादशा|पंडित|पण्डित|शादी कब|नौकरी कब|विवाह|शनि|राहु|केतु|मंगल|गुरु|सूर्य|चंद्र|पंचांग|मुहूर्त|मिलान|गुण मिलान|मूलांक|भाग्यांक|अंक ज्योतिष|चक्र|कालसर्प|पितृ|केमद्रुम|नेपाली रुद्राक्ष|असली नकली|एक्स रे|प्राण प्रतिष्ठा|धारण विधि/i.test(message || "")
       );
-      const targetMode = isAstroQuery ? "panditji" : (mode || "standard");
-      const effectiveBirthDetails = targetMode === "panditji" ? (birthDetails || savedBirth || null) : null;
+      targetMode = isAstroQuery ? "panditji" : (mode || "standard");
+      effectiveBirthDetails = targetMode === "panditji" ? (birthDetails || savedBirth || null) : null;
 
       if (thisController.signal.aborted || thisSeq !== activeStreamSeq) {
         return { aborted: true, text: "" };
@@ -405,7 +413,7 @@ export const auraAiClient = {
 
       const res = await fetch(`${API_BASE}/chat?stream=true`, {
         method: "POST",
-        signal: thisController.signal,
+        signal: requestController.signal,
         headers: {
           "Content-Type": "application/json",
           "Accept": "text/event-stream",
@@ -451,7 +459,7 @@ export const auraAiClient = {
           if (idleTimer) clearTimeout(idleTimer);
           idleTimer = setTimeout(() => {
             timedOutIdle = true;
-            try { reader.cancel(); } catch (_) {}
+            reader.cancel().catch(() => {});
           }, 36000);
         };
 
@@ -459,12 +467,12 @@ export const auraAiClient = {
         try {
           while (true) {
             if (thisController.signal.aborted || thisSeq !== activeStreamSeq || timedOutIdle) {
-              try { reader.cancel(); } catch (_) {}
+              reader.cancel().catch(() => {});
               break;
             }
             const { done, value } = await reader.read();
             if (thisController.signal.aborted || thisSeq !== activeStreamSeq || timedOutIdle) {
-              try { reader.cancel(); } catch (_) {}
+              reader.cancel().catch(() => {});
               break;
             }
             if (value) {
@@ -503,51 +511,8 @@ export const auraAiClient = {
           };
         }
 
-        let safeFinalText = finalData?.text ? customerSafeAiText(finalData.text) : "";
-        let safeAccumulated = customerSafeAiText(accumulatedRaw);
-
-        let resultText = safeFinalText || safeAccumulated;
-
-        // If both empty, attempt non-streaming fallback request preserving mode and birth details
-        if (!resultText.trim() && !thisController.signal.aborted && thisSeq === activeStreamSeq) {
-          try {
-            const fallbackRes = await this.sendMessage({
-              message,
-              conversationId,
-              userEmail,
-              userName,
-              mode: targetMode,
-              cartItems,
-              history,
-              birthDetails: effectiveBirthDetails,
-              clearBirthDetails: Boolean(clearBirthDetails) && !effectiveBirthDetails,
-              notesContext,
-              isContinuation,
-              continuationTail,
-              panditPreferences
-            });
-            if (fallbackRes && fallbackRes.text && fallbackRes.text.trim()) {
-              finalData = fallbackRes;
-              resultText = customerSafeAiText(fallbackRes.text);
-            }
-          } catch (_) {}
-        }
-
-        if (thisController.signal.aborted || thisSeq !== activeStreamSeq) {
-          return {
-            aborted: true,
-            text: customerSafeAiText(accumulatedRaw),
-            products: finalData?.products || [],
-            coupons: finalData?.coupons || []
-          };
-        }
-
-        // Final safety net message so output is NEVER blank
-        if (!resultText.trim()) {
-          resultText = mode === "panditji" 
-            ? "प्रणाम 🙏 आपका संदेश प्राप्त हुआ। कृपया एक क्षण प्रतीक्षा करें, मैं आपकी सहायता कर रहा हूँ।"
-            : "Namaste 🙏 Aapka sawaal samajh gaya. Ek moment dijiye, main aapki help karta hoon.";
-        }
+        const resultText = customerSafeAiText(finalData?.text || accumulatedRaw);
+        if (!resultText.trim()) throw new Error(timedOutIdle ? "Aura AI stream stalled" : "Aura AI returned an empty response");
 
         const result = {
           text: resultText,
@@ -570,12 +535,8 @@ export const auraAiClient = {
       } else {
         const fallbackContentType = res.headers.get("content-type") || "";
         if (!fallbackContentType.includes("application/json")) {
-          let textBody = "";
-          try {
-            textBody = await res.text();
-            textBody = textBody.slice(0, 300);
-          } catch (_) {}
-          throw new Error(`Server returned HTML/Non-JSON content type: ${fallbackContentType || "unknown"}. Body start: ${textBody}`);
+          cancelRequest();
+          throw new Error(`Server returned a non-JSON content type: ${fallbackContentType || "unknown"}`);
         }
         let data;
         try {
@@ -583,11 +544,10 @@ export const auraAiClient = {
         } catch (jsonErr) {
           throw new Error("Failed to parse JSON response: " + jsonErr.message);
         }
+        if (data.success === false) throw new Error(data.message || "Aura AI returned an error");
         const parsed = parseAuraAiPayload(data.data || data);
-        let text = customerSafeAiText(parsed.text);
-        if (!text.trim()) {
-          text = "Namaste 🙏 Aapka sawaal samajh gaya. Ek moment dijiye, main aapki help karta hoon.";
-        }
+        const text = customerSafeAiText(parsed.text);
+        if (!text.trim()) throw new Error("Aura AI returned an empty response");
         const result = { ...parsed, text };
         if (onChunk && !thisController.signal.aborted && thisSeq === activeStreamSeq) {
           onChunk(result.text, result.text, result);
@@ -598,13 +558,7 @@ export const auraAiClient = {
         return result;
       }
     } catch (err) {
-      const wasAborted = thisController.signal.aborted || 
-        thisSeq !== activeStreamSeq || 
-        err?.name === "AbortError" || 
-        String(err?.message || "").toLowerCase().includes("abort") ||
-        String(err?.message || "").toLowerCase().includes("cancelled");
-
-      if (wasAborted) {
+      if (wasStopped()) {
         return { 
           aborted: true, 
           text: customerSafeAiText(accumulatedRaw),
@@ -615,9 +569,11 @@ export const auraAiClient = {
       console.warn("Aura AI streaming notice:", err?.message || err);
 
       // If chunks were already accumulated, gracefully finish with the accumulated text
-      if (accumulatedRaw.trim()) {
+      const availableText = customerSafeAiText(finalData?.text || accumulatedRaw);
+      if (availableText.trim()) {
         const partialResult = {
-          text: customerSafeAiText(accumulatedRaw),
+          ...finalData,
+          text: availableText,
           products: finalData?.products || [],
           coupons: finalData?.coupons || [],
           kundali: finalData?.kundali || null,
@@ -631,25 +587,25 @@ export const auraAiClient = {
         return partialResult;
       }
 
-      // If SSE failed before any chunk was received, attempt non-streaming JSON chat fallback before giving up
+      // Recover once using the same request context and cancellation signal.
       try {
-        const savedBirthFallback = typeof auraChatStore.getVerifiedBirthDetails === "function" ? auraChatStore.getVerifiedBirthDetails() : null;
         const recoveryRes = await this.sendMessage({
           message,
           conversationId,
           userEmail,
           userName,
-          mode,
+          mode: targetMode,
           cartItems,
           history,
-          birthDetails: birthDetails || (mode === "panditji" ? savedBirthFallback : null),
+          birthDetails: effectiveBirthDetails,
+          clearBirthDetails: Boolean(clearBirthDetails) && !effectiveBirthDetails,
           notesContext,
           isContinuation,
           continuationTail,
           panditPreferences,
           signal: thisController.signal
         });
-        if (recoveryRes && recoveryRes.text && recoveryRes.text.trim() && !recoveryRes.isStaticFallback) {
+        if (!wasStopped() && recoveryRes?.text?.trim() && !recoveryRes.isStaticFallback) {
           if (onChunk && !thisController.signal.aborted && thisSeq === activeStreamSeq) {
             onChunk(recoveryRes.text, recoveryRes.text, recoveryRes);
           }
@@ -660,10 +616,11 @@ export const auraAiClient = {
         }
       } catch (_) {}
 
+      if (wasStopped()) return { aborted: true, text: "" };
       if (onError) onError(err);
       
       const preservedKundali = finalData?.kundali || null;
-      let errorText = "Namaste 🙏 Aapka sawaal samajh gaya. Ek moment dijiye, main aapki help karta hoon.";
+      let errorText = "Namaste 🙏 Aura AI abhi jawab nahi de paaya. Kripya Retry dabaiye ya hamari support team se baat karein.";
       if (preservedKundali) {
         errorText = "🙏 **प्रणाम! हर हर महादेव।**\n\nआपकी जन्म पत्रिका की खगोलीय गणना पूर्ण हो चुकी है (नीचे विवरण देखें)। AI पंडित जी का विस्तृत विश्लेषण वर्तमान में अनुपलब्ध है, परंतु आपके परिणाम नीचे सुरक्षित हैं।";
       } else {
@@ -683,9 +640,11 @@ export const auraAiClient = {
         requiresHuman: true,
         conversationId
       };
-      if (onDone) onDone(fallbackResult);
+      if (onDone && !wasStopped()) onDone(fallbackResult);
       return fallbackResult;
     } finally {
+      clearTimeout(streamTimeout);
+      thisController.signal.removeEventListener("abort", cancelRequest);
       signal?.removeEventListener("abort", cancel);
       if (activeStreamAbortController === thisController) {
         activeStreamAbortController = null;
@@ -710,12 +669,18 @@ export const auraAiClient = {
     panditPreferences = null,
     signal
   }) {
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    if (signal?.aborted) return null;
+    signal?.addEventListener("abort", cancel, { once: true });
+    const timeout = setTimeout(cancel, 22000);
     try {
       const token = await authClient.getToken();
+      if (controller.signal.aborted) throw new Error("Aura AI request stopped before sending");
       const guestSessionId = auraChatStore.getGuestSessionId();
       const res = await fetch(`${API_BASE}/chat`, {
         method: "POST",
-        signal,
+        signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
           "X-Guest-Session-ID": guestSessionId,
@@ -745,12 +710,8 @@ export const auraAiClient = {
 
       const contentType = res.headers?.get?.("content-type") || "";
       if (!contentType.includes("application/json")) {
-        let textBody = "";
-        try {
-          textBody = await res.text();
-          textBody = textBody.slice(0, 300);
-        } catch (_) {}
-        throw new Error(`Expected JSON response from server but received: ${contentType || "unknown"}. Body start: ${textBody}`);
+        cancel();
+        throw new Error(`Expected JSON response from server but received: ${contentType || "unknown"}`);
       }
 
       let data;
@@ -776,6 +737,9 @@ export const auraAiClient = {
         quickReplies: ["Talk to Support", "Today's Offers", "Help Me Choose"],
         conversationId
       };
+    } finally {
+      clearTimeout(timeout);
+      signal?.removeEventListener("abort", cancel);
     }
   },
 

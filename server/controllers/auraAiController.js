@@ -563,13 +563,13 @@ function buildSafeGeminiConfig(modelName = "", { systemInstruction = "", respons
   return config;
 }
 
-export async function generateGeminiResilient(client, { model, contents, systemInstruction = "", responseMimeType = "", timeoutMs = 9000 }) {
+export async function generateGeminiResilient(client, { model, contents, systemInstruction = "", responseMimeType = "", timeoutMs = 9000, signal }) {
   const exec = (stripThinking) =>
     Promise.race([
       client.models.generateContent({
         model,
         contents,
-        config: buildSafeGeminiConfig(model, { systemInstruction, responseMimeType }, stripThinking)
+        config: { ...buildSafeGeminiConfig(model, { systemInstruction, responseMimeType }, stripThinking), ...(signal && { abortSignal: signal }) }
       }),
       new Promise((_, reject) => setTimeout(() => reject(new Error("GEMINI_TIMEOUT")), Math.max(1500, timeoutMs)))
     ]);
@@ -577,6 +577,7 @@ export async function generateGeminiResilient(client, { model, contents, systemI
   try {
     return await exec(false);
   } catch (err) {
+    signal?.throwIfAborted();
     const status = Number(err?.status || err?.statusCode || err?.code || 0);
     const msg = String(err?.message || "");
     if (status === 400 || status === 422 || /thinking|invalid_argument|unsupported|parameter/i.test(msg)) {
@@ -586,16 +587,25 @@ export async function generateGeminiResilient(client, { model, contents, systemI
   }
 }
 
-export async function streamGeminiResilient(client, { model, contents, systemInstruction = "", timeoutMs = 9500 }) {
-  const exec = (stripThinking) =>
-    Promise.race([
-      client.models.generateContentStream({
-        model,
-        contents,
-        config: buildSafeGeminiConfig(model, { systemInstruction }, stripThinking)
-      }),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("GEMINI_STREAM_TIMEOUT")), Math.max(1500, timeoutMs)))
-    ]);
+export async function streamGeminiResilient(client, { model, contents, systemInstruction = "", timeoutMs = 9500, signal }) {
+  const exec = async (stripThinking) => {
+    signal?.throwIfAborted();
+    let timer;
+    try {
+      return await Promise.race([
+        client.models.generateContentStream({
+          model,
+          contents,
+          config: { ...buildSafeGeminiConfig(model, { systemInstruction }, stripThinking), abortSignal: signal }
+        }),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("GEMINI_STREAM_TIMEOUT")), Math.max(1500, timeoutMs));
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
 
   try {
     return await exec(false);
@@ -3429,11 +3439,6 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       let clientDisconnected = false;
       const abortController = new AbortController();
 
-      res.on("close", () => {
-        clientDisconnected = true;
-        abortController.abort();
-      });
-
       // Keep-alive heartbeat every 15s to prevent dropped connections
       const heartbeatTimer = setInterval(() => {
         if (!clientDisconnected) {
@@ -3443,6 +3448,11 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
           } catch (_) {}
         }
       }, 15000);
+      res.once("close", () => {
+        clientDisconnected = true;
+        clearInterval(heartbeatTimer);
+        abortController.abort();
+      });
 
       // Send initial meta packet
       res.write(`data: ${JSON.stringify({
@@ -3718,18 +3728,24 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
               let attemptBuffer = "";
               let attemptFinishReason = "";
               const thinkFilter = createVisibleStreamFilter();
+              const modelAbort = new AbortController();
+              const signal = AbortSignal.any([abortController.signal, modelAbort.signal]);
               try {
                 const streamResp = await streamGeminiResilient(geminiClient, {
                   model: gModel,
                   contents: gContents,
                   systemInstruction: sysPromptToUse,
-                  timeoutMs: Math.min(11000, remainingBudgetMs)
+                  timeoutMs: Math.min(11000, remainingBudgetMs),
+                  signal
                 });
                 let chunkIdleTimer = null;
                 let chunkStalled = false;
                 const armChunkGuard = () => {
                   if (chunkIdleTimer) clearTimeout(chunkIdleTimer);
-                  chunkIdleTimer = setTimeout(() => { chunkStalled = true; }, 16000);
+                  chunkIdleTimer = setTimeout(() => {
+                    chunkStalled = true;
+                    modelAbort.abort();
+                  }, 16000);
                 };
                 armChunkGuard();
                 try {
@@ -3752,6 +3768,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
                 } finally {
                   if (chunkIdleTimer) clearTimeout(chunkIdleTimer);
                 }
+                if (clientDisconnected) return false;
                 const flushedTail = thinkFilter.flush();
                 if (flushedTail) {
                   attemptBuffer += flushedTail;
@@ -3770,6 +3787,8 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
                   return true;
                 }
               } catch (streamAttemptErr) {
+                modelAbort.abort();
+                if (clientDisconnected) return false;
                 // If partial chunks were already streamed before stall/error, preserve and flag for continuation
                 if (attemptBuffer.trim().length > 30) {
                   streamedModelUsed = gModel;
@@ -3782,7 +3801,8 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
                   model: gModel,
                   contents: gContents,
                   systemInstruction: sysPromptToUse,
-                  timeoutMs: Math.min(14000, Math.max(2500, streamCompletionDeadline - Date.now()))
+                  timeoutMs: Math.min(14000, Math.max(2500, streamCompletionDeadline - Date.now())),
+                  signal: abortController.signal
                 });
                 const candFinish = gResp?.candidates?.[0]?.finishReason;
                 if (candFinish) streamFinishReason = String(candFinish);
@@ -3807,13 +3827,16 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
                   return true;
                 }
                 throw streamAttemptErr;
+              } finally {
+                modelAbort.abort();
               }
             } else {
               const gResp = await generateGeminiResilient(geminiClient, {
                 model: gModel,
                 contents: gContents,
                 systemInstruction: sysPromptToUse,
-                timeoutMs: attemptTimeoutMs
+                timeoutMs: attemptTimeoutMs,
+                signal: abortController.signal
               });
               const candFinish = gResp?.candidates?.[0]?.finishReason;
               if (candFinish) streamFinishReason = String(candFinish);

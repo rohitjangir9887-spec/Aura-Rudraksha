@@ -22,6 +22,7 @@ import { auraAiClient } from '../auraAiClient.js';
 describe('auraAiClient', () => {
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.unstubAllGlobals();
     });
 
     test('sendMessageStream fetch rejection calls onError and returns fallback', async () => {
@@ -84,7 +85,7 @@ describe('auraAiClient', () => {
 
     test('sendMessageStream recovers cleanly via JSON sendMessage when SSE endpoint fails', async () => {
         const mockFetch = vi.fn((url) => {
-            if (String(url).includes('/chat/stream')) {
+            if (String(url).includes('stream=true')) {
                 return Promise.resolve({
                     ok: false,
                     status: 502,
@@ -123,6 +124,42 @@ describe('auraAiClient', () => {
         assert.ok(doneData);
         assert.ok(doneData.text.includes('पूर्ण उत्तर है'));
         assert.ok(result.text.includes('पूर्ण उत्तर है'));
+    });
+
+    test('stopping an empty stream’s JSON recovery aborts it without late callbacks', async () => {
+        let recoveryStarted;
+        const started = new Promise(resolve => { recoveryStarted = resolve; });
+        const onDone = vi.fn();
+        const onError = vi.fn();
+        const fetch = vi.fn((url, { signal }) => {
+            if (String(url).includes('stream=true')) {
+                return Promise.resolve(new Response('data: [DONE]\n\n', {
+                    headers: { 'Content-Type': 'text/event-stream' }
+                }));
+            }
+            recoveryStarted(signal);
+            return new Promise((_, reject) => {
+                signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+            });
+        });
+        vi.stubGlobal('fetch', fetch);
+
+        const result = auraAiClient.sendMessageStream({
+            message: 'कुंडली के बारे में बताइए',
+            clearBirthDetails: true,
+            onDone,
+            onError
+        });
+        const recoverySignal = await started;
+        auraAiClient.abortActiveStream();
+
+        assert.equal((await result).aborted, true);
+        assert.equal(recoverySignal.aborted, true);
+        assert.equal(onDone.mock.calls.length, 0);
+        assert.equal(onError.mock.calls.length, 0);
+        const recoveryBody = JSON.parse(fetch.mock.calls[1][1].body);
+        assert.equal(recoveryBody.mode, 'panditji');
+        assert.equal(recoveryBody.clearBirthDetails, true);
     });
 
     test('updateSettings returns success: false on non-OK HTTP responses instead of reporting success', async () => {

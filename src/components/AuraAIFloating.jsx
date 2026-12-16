@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { 
   Sparkles, 
@@ -70,18 +70,13 @@ export function AuraAIFloating() {
 
   const handleSendRef = useRef(null);
   const skipNextModeResetRef = useRef(false);
+  const pendingPromptTimerRef = useRef(null);
 
   const executeQuickAction = (prompt) => {
     setShowQuickActions(false);
     setIsFullWindow(false);
     setIsOpen(true);
-    if (prompt) {
-      setTimeout(() => {
-        if (handleSendRef.current) {
-          handleSendRef.current(prompt);
-        }
-      }, 50);
-    }
+    if (prompt) handleSendRef.current?.(prompt);
   };
 
 
@@ -222,9 +217,6 @@ export function AuraAIFloating() {
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [orderModalProduct, setOrderModalProduct] = useState(null);
   const [activeBirthDetails, setActiveBirthDetails] = useState(() => auraChatStore.getVerifiedBirthDetails());
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [refreshPhase, setRefreshPhase] = useState("idle"); // "idle" | "fading-out" | "fading-in"
-  const [showRefreshToast, setShowRefreshToast] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef(null);
 
@@ -287,30 +279,19 @@ export function AuraAIFloating() {
   });
 
   // Smart Scroll Lock & Jump to Bottom states
-  const userHasScrolledUpRef = useRef(false);
   const isNearBottomRef = useRef(true);
   const bodyScrollRef = useRef(null);
   const textareaRef = useRef(null);
-  const [showJumpToBottom, setShowJumpToBottom] = useState(false);
 
   const handleScroll = () => {
     if (!bodyScrollRef.current) return;
     const { scrollTop, scrollHeight, clientHeight } = bodyScrollRef.current;
     const distanceToBottom = scrollHeight - (scrollTop + clientHeight);
-    const isScrolledUp = distanceToBottom > 15;
-    userHasScrolledUpRef.current = isScrolledUp;
-    isNearBottomRef.current = !isScrolledUp;
-    setShowJumpToBottom(isScrolledUp && scrollHeight > clientHeight + 40);
+    isNearBottomRef.current = distanceToBottom <= 15;
   };
 
   const handleWheel = (e) => {
-    if (Math.abs(e.deltaY) > 1) {
-      if (e.deltaY < 0) {
-        userHasScrolledUpRef.current = true;
-        isNearBottomRef.current = false;
-        setShowJumpToBottom(true);
-      }
-    }
+    if (e.deltaY < -1) isNearBottomRef.current = false;
   };
 
   const touchStartYRef = useRef(0);
@@ -322,15 +303,7 @@ export function AuraAIFloating() {
 
   const handleTouchMove = (e) => {
     if (e.touches && e.touches[0]) {
-      const deltaY = e.touches[0].clientY - touchStartYRef.current;
-      if (Math.abs(deltaY) > 2) {
-        if (deltaY > 0) {
-          // Swiping down = scrolling up
-          userHasScrolledUpRef.current = true;
-          isNearBottomRef.current = false;
-          setShowJumpToBottom(true);
-        }
-      }
+      if (e.touches[0].clientY - touchStartYRef.current > 2) isNearBottomRef.current = false;
     }
   };
 
@@ -416,6 +389,7 @@ export function AuraAIFloating() {
   const [lastUserQuery, setLastUserQuery] = useState("");
   const [activePassCount, setActivePassCount] = useState(0);
   const [streamingMsgId, setStreamingMsgId] = useState(null);
+  const isGenerating = loading || Boolean(streamingMsgId);
   const timerRef = useRef(null);
   const continuationTimerRef = useRef(null);
   const turnSeqRef = useRef(0);
@@ -428,6 +402,8 @@ export function AuraAIFloating() {
       auraAiClient.abortActiveStream();
     } catch (_) {}
     turnSeqRef.current++;
+    clearTimeout(pendingPromptTimerRef.current);
+    pendingPromptTimerRef.current = null;
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
@@ -447,7 +423,7 @@ export function AuraAIFloating() {
     }
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen) return;
     const viewport = window.visualViewport;
     const resize = () => {
@@ -465,7 +441,7 @@ export function AuraAIFloating() {
       viewport?.removeEventListener("scroll", resize);
       window.removeEventListener("resize", resize);
     };
-  }, [isOpen]);
+  }, [isOpen, isFullWindow]);
 
   // Dynamic AI suggestion keywords generator based on conversation context
   const dynamicSuggestions = useMemo(() => {
@@ -527,25 +503,6 @@ export function AuraAIFloating() {
 
   const cart = useCart();
 
-  // Automatically close AI assistant & clear background modal/overlay when user navigates to another page
-  const prevPathnameRef = useRef(location.pathname);
-  useEffect(() => {
-    if (prevPathnameRef.current !== location.pathname) {
-      prevPathnameRef.current = location.pathname;
-      stopBackgroundAiExecution();
-      isOpenRef.current = false;
-      setIsOpenState(false);
-      auraChatStore.setFloatingOpen(false);
-      setIsFullWindow(false);
-      setShowChatHistoryModal(false);
-      setShowSavedKundaliModal(false);
-      setShowNotepad(false);
-      setShowBirthForm(false);
-      setShowKundliProfile(false);
-      setOrderModalProduct(null);
-      unlockScreenAndTouch();
-    }
-  }, [location.pathname, unlockScreenAndTouch, stopBackgroundAiExecution]);
   const messagesEndRef = useRef(null);
   const undoTimerRef = useRef(null);
 
@@ -563,6 +520,7 @@ export function AuraAIFloating() {
       setShowChatHistoryModal(false);
       setShowSavedKundaliModal(false);
       setShowNotepad(false);
+      setShowVedicToolsModal(false);
       setShowBirthForm(false);
       setShowKundliProfile(false);
       setOrderModalProduct(null);
@@ -709,12 +667,8 @@ export function AuraAIFloating() {
     let isMounted = true;
     const unsub = authClient.onAuthStateChanged(async (currentUser) => {
       const syncResult = auraChatStore.syncAuthSession(currentUser, mode);
-      if (syncResult?.accountSwitched) {
-        auraAiClient.abortActiveStream();
-        turnSeqRef.current++;
-        if (isMounted) setLoading(false);
-      }
       if (isMounted && syncResult?.accountSwitched) {
+        stopBackgroundAiExecution();
         if (Array.isArray(syncResult.messages) && syncResult.messages.length > 0) {
           setMessages(syncResult.messages);
         }
@@ -728,7 +682,7 @@ export function AuraAIFloating() {
       isMounted = false;
       if (typeof unsub === "function") unsub();
     };
-  }, [mode]);
+  }, [mode, stopBackgroundAiExecution]);
 
   // Auto-grow textarea height on input change
   useEffect(() => {
@@ -830,10 +784,10 @@ export function AuraAIFloating() {
       setIsDismissed(false);
       setIsOpen(true);
       if (prompt && prompt.trim()) {
-        setTimeout(() => {
-          if (handleSendRef.current) {
-            handleSendRef.current(prompt.trim());
-          }
+        clearTimeout(pendingPromptTimerRef.current);
+        pendingPromptTimerRef.current = setTimeout(() => {
+          pendingPromptTimerRef.current = null;
+          if (isOpenRef.current) handleSendRef.current?.(prompt.trim());
         }, 60);
       }
     };
@@ -866,13 +820,13 @@ export function AuraAIFloating() {
     };
   }, [mode, setIsOpen]);
 
-  // Scroll message area only when window first opens so existing history is visible
-  useEffect(() => {
-    if (isOpen && !prevIsOpenRef.current && bodyScrollRef.current) {
+  useLayoutEffect(() => {
+    if (isOpen && bodyScrollRef.current && (!prevIsOpenRef.current || isNearBottomRef.current)) {
+      isNearBottomRef.current = true;
       bodyScrollRef.current.scrollTop = bodyScrollRef.current.scrollHeight;
     }
     prevIsOpenRef.current = isOpen;
-  }, [isOpen]);
+  }, [isOpen, messages]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -921,7 +875,6 @@ export function AuraAIFloating() {
 
     // Reset scroll lock state on sending new user message
     isNearBottomRef.current = true;
-    setShowJumpToBottom(false);
 
     const style = ["Normal Text", "Handwriting"].includes(styleOverride) ? styleOverride : "Auto";
     const isAstroQuery = (
@@ -962,15 +915,6 @@ export function AuraAIFloating() {
     const currentMsgs = auraChatStore.appendMessage(userMsg, targetMode);
     setMessages(currentMsgs);
     if (!customText) setInput("");
-    userHasScrolledUpRef.current = false;
-    setShowJumpToBottom(false);
-
-    // Scroll smoothly to newly sent user message at bottom of viewing area
-    requestAnimationFrame(() => {
-      if (bodyScrollRef.current) {
-        bodyScrollRef.current.scrollTo({ top: bodyScrollRef.current.scrollHeight, behavior: "smooth" });
-      }
-    });
 
     // Reset and Start Live Status Tracking
     setLastUserQuery(textToSend ? textToSend.trim() : "Kundali Request");
@@ -1035,6 +979,7 @@ export function AuraAIFloating() {
             setShowKundliProfile(false);
             setIsKundliCardCollapsed(true);
           }
+          if (!cleanText.trim()) return;
           setStatusText(targetMode === "panditji" ? "✍️ वैदिक परामर्श लिखा जा रहा है..." : "✍️ उत्तर लिखा जा रहा है...");
           
           const liveMsg = {
@@ -1139,7 +1084,7 @@ export function AuraAIFloating() {
           setLoading(false);
 
           // Automated background continuation only if window is still open and turn wasn't cancelled
-          const shouldAutoContinue = isOpenRef.current && currentTurnSeq === turnSeqRef.current && isAuraResponseIncomplete(cleanText, targetMode);
+          const shouldAutoContinue = !finalData.isStaticFallback && isOpenRef.current && currentTurnSeq === turnSeqRef.current && isAuraResponseIncomplete(cleanText, targetMode);
           if (shouldAutoContinue) {
             autoContinuationCountRef.current = 1;
             if (continuationTimerRef.current) clearTimeout(continuationTimerRef.current);
@@ -1153,44 +1098,11 @@ export function AuraAIFloating() {
           }
 
           autoContinuationCountRef.current = 0;
+          activeAiMsgIdRef.current = null;
           setStreamingMsgId((prev) => (prev === aiMsgId ? null : prev));
         },
-        onError: (err) => {
-          if (currentTurnSeq !== turnSeqRef.current) return;
-          console.warn("Stream notice in floating assistant:", err);
-          const fallbackText = targetMode === "panditji"
-            ? "Namaste Devotee 🙏 Kshama karein, ek takneeki samasya aayi hai. Kripya punah prayas karein."
-            : "Namaste 🙏 Kshama karein, ek takneeki samasya aayi. Kripya punah prayas karein ya WhatsApp par sampark karein.";
-          
-          setMessages((prev) => {
-            const idx = prev.findIndex((m) => m.id === aiMsgId);
-            const existing = idx >= 0 ? prev[idx] : null;
-            const hasStreamedText = Boolean(existing && existing.text && existing.text.trim().length > 0);
-            if (!hasStreamedText) {
-              setErrorOccurred(true);
-            }
-            const finalMsgText = hasStreamedText ? existing.text : fallbackText;
-            const updatedMsg = {
-              id: aiMsgId,
-              sender: "ai",
-              text: finalMsgText,
-              requiresHuman: !hasStreamedText,
-              timestamp: existing?.timestamp || new Date().toISOString()
-            };
-            auraChatStore.upsertMessage(updatedMsg, targetMode);
-            if (idx >= 0) {
-              const clone = [...prev];
-              clone[idx] = updatedMsg;
-              return clone;
-            }
-            return [...prev, updatedMsg];
-          });
-          setLoading(false);
-          setStreamingMsgId((prev) => (prev === aiMsgId ? null : prev));
-          if (timerRef.current) {
-            clearInterval(timerRef.current);
-            timerRef.current = null;
-          }
+        onError: () => {
+          if (currentTurnSeq === turnSeqRef.current) setErrorOccurred(true);
         }
       });
     } catch (err) {
@@ -1307,31 +1219,20 @@ export function AuraAIFloating() {
             setErrorOccurred(false);
           }
           setStatusText(mode === "panditji" ? `वैदिक परामर्श पूरा लिखा जा रहा है (${autoPassNumber + 1}/${maxPasses})...` : `Writing answer (${autoPassNumber + 1}/${maxPasses})...`);
-          const merged = smartMergeContinuation(baseText, cleanAccumulated);
-          setMessages((prev) => {
-            if (currentTurnSeq !== turnSeqRef.current) return prev;
-            const idx = prev.findIndex((m) => m.id === aiMsgId);
-            const existing = idx >= 0 ? prev[idx] : null;
-            const liveMsg = {
-              ...(existing || targetMsg),
-              id: aiMsgId,
-              sender: "ai",
-              text: merged,
-              products: (partialData?.products && partialData.products.length > 0) ? partialData.products : (existing?.products || targetMsg.products || []),
-              coupons: (partialData?.coupons && partialData.coupons.length > 0) ? partialData.coupons : (existing?.coupons || targetMsg.coupons || []),
-              orderInfo: partialData?.orderInfo || existing?.orderInfo || targetMsg.orderInfo || null,
-              requiresHuman: Boolean(partialData?.requiresHuman || existing?.requiresHuman || targetMsg.requiresHuman),
-              quickReplies: (partialData?.quickReplies && partialData.quickReplies.length > 0) ? partialData.quickReplies : (existing?.quickReplies || targetMsg.quickReplies || []),
-              kundali: partialData?.kundali || existing?.kundali || targetMsg.kundali || null,
-              timestamp: existing?.timestamp || new Date().toISOString()
-            };
-            if (idx >= 0) {
-              const clone = [...prev];
-              clone[idx] = liveMsg;
-              return clone;
-            }
-            return [...prev, liveMsg];
-          });
+          if (!cleanAccumulated.trim()) return;
+          const existing = auraChatStore.getMessages(mode).find(message => message.id === aiMsgId) || targetMsg;
+          const liveMsg = {
+            ...existing,
+            text: smartMergeContinuation(baseText, cleanAccumulated),
+            products: partialData?.products?.length ? partialData.products : (existing.products || []),
+            coupons: partialData?.coupons?.length ? partialData.coupons : (existing.coupons || []),
+            orderInfo: partialData?.orderInfo || existing.orderInfo || null,
+            requiresHuman: Boolean(partialData?.requiresHuman || existing.requiresHuman),
+            quickReplies: partialData?.quickReplies?.length ? partialData.quickReplies : (existing.quickReplies || []),
+            kundali: partialData?.kundali || existing.kundali || null,
+            timestamp: existing.timestamp || new Date().toISOString()
+          };
+          setMessages(auraChatStore.upsertMessage(liveMsg, mode));
         },
         onDone: (finalData) => {
           if (currentTurnSeq !== turnSeqRef.current) return;
@@ -1339,6 +1240,7 @@ export function AuraAIFloating() {
             clearInterval(timerRef.current);
             timerRef.current = null;
           }
+          if (finalData.isStaticFallback) return;
           const cleanFinal = customerSafeAiText(finalData.text || "");
           const finalMerged = smartMergeContinuation(baseText, cleanFinal);
           const hasNewContent = finalMerged.length > baseText.length + 10;
@@ -1370,7 +1272,7 @@ export function AuraAIFloating() {
 
           // Automated background continuation only while window remains open and active
           const nextPass = autoPassNumber + 1;
-          const shouldContinue = isOpenRef.current && currentTurnSeq === turnSeqRef.current && hasNewContent && isAuraResponseIncomplete(finalMerged, mode) && nextPass < maxPasses;
+          const shouldContinue = !finalData.isStaticFallback && isOpenRef.current && currentTurnSeq === turnSeqRef.current && hasNewContent && isAuraResponseIncomplete(finalMerged, mode) && nextPass < maxPasses;
 
           if (shouldContinue) {
             autoContinuationCountRef.current = nextPass;
@@ -1479,36 +1381,12 @@ export function AuraAIFloating() {
 
   // Start a new chat session with smooth fade-out and fade-in transition
   const handleNewChat = () => {
-    if (isRefreshing) return;
-    auraAiClient.abortActiveStream();
-    turnSeqRef.current++;
-    setLoading(false);
+    stopBackgroundAiExecution();
     setErrorOccurred(false);
-    setStatusText(mode === "panditji" ? "गणित व नक्षत्र गणना..." : "Thinking...");
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-
-    setIsRefreshing(true);
-    setRefreshPhase("fading-out");
-    setShowRefreshToast(true);
-
-    setTimeout(() => {
-      const { newConvId, messages: updatedMsgs } = auraChatStore.startNewSession(mode);
-      setConversationId(newConvId);
-      setMessages(updatedMsgs);
-      setRefreshPhase("fading-in");
-
-      setTimeout(() => {
-        setIsRefreshing(false);
-        setRefreshPhase("idle");
-      }, 320);
-    }, 180);
-
-    setTimeout(() => {
-      setShowRefreshToast(false);
-    }, 1400);
+    isNearBottomRef.current = true;
+    const { newConvId, messages: updatedMsgs } = auraChatStore.startNewSession(mode);
+    setConversationId(newConvId);
+    setMessages(updatedMsgs);
   };
 
   const handleAddToCart = (product) => {
@@ -1828,14 +1706,6 @@ export function AuraAIFloating() {
                 </div>
               </div>
 
-              {/* Toast when refreshing consultation */}
-              {showRefreshToast && (
-                <div className="aura-ai-refresh-toast aura-gpu-slide-in">
-                  <Sparkles size={13} />
-                  <span>नया परामर्श तैयार हो रहा है...</span>
-                </div>
-              )}
-
               {/* Mode Selector Bar */}
               <div className="aura-ai-mode-bar" role="tablist" aria-label="AI Mode">
                 <button
@@ -2004,18 +1874,13 @@ export function AuraAIFloating() {
 
               {/* Messages Body with Date & Time dividers & Smooth Refresh Transitions */}
               <div 
+                key={conversationId}
                 ref={bodyScrollRef}
                 onScroll={handleScroll}
                 onWheel={handleWheel}
                 onTouchStart={handleTouchStart}
                 onTouchMove={handleTouchMove}
-                className={`aura-ai-body ${
-                  refreshPhase === "fading-out" 
-                    ? "aura-ai-refresh-fading-out" 
-                    : refreshPhase === "fading-in" 
-                    ? "aura-ai-refresh-fading-in" 
-                    : ""
-                }`}
+                className="aura-ai-body aura-instant-fade-in"
               >
                 {messages.map((m, index) => {
                   // Session divider
@@ -2574,40 +2439,34 @@ export function AuraAIFloating() {
                     aria-label="अपना प्रश्न लिखें"
                     className="aura-ai-input-field aura-ai-textarea"
                   />
-                  <button
-                    type="button"
-                    onClick={handleMicToggle}
-                    className={`aura-ai-mic-btn ${isListening ? "listening" : ""}`}
-                    title={isListening ? "Stop listening" : "Voice input"}
-                    aria-label="Voice input"
-                  >
-                    {isListening ? <MicOff size={17} className="aura-ai-mic-pulse" /> : <Mic size={17} />}
-                  </button>
-                  {loading && !input.trim() ? (
+                  {isGenerating ? (
                     <button
                       type="button"
                       onClick={() => {
                         stopBackgroundAiExecution();
                         setErrorOccurred(false);
-                        setStatusText("Stopped");
+                        emitToast("Response stopped.", "info");
                       }}
-                      className="aura-ai-send-btn"
-                      style={{ background: "#c62828", color: "white", display: "flex", alignItems: "center", justifyContent: "center" }}
+                      className="aura-ai-mic-btn aura-ai-stop-btn"
                       aria-label="Stop generation"
                       title="Stop generation"
                     >
-                      <span style={{ width: "8px", height: "8px", background: "white", borderRadius: "1px", display: "block" }} />
+                      <span aria-hidden="true" />
                     </button>
                   ) : (
                     <button
-                      type="submit"
-                      disabled={!input.trim()}
-                      className="aura-ai-send-btn"
-                      aria-label="Send message"
+                      type="button"
+                      onClick={handleMicToggle}
+                      className={`aura-ai-mic-btn ${isListening ? "listening" : ""}`}
+                      title={isListening ? "Stop listening" : "Voice input"}
+                      aria-label={isListening ? "Stop listening" : "Voice input"}
                     >
-                      <Send size={15} />
+                      {isListening ? <MicOff size={17} className="aura-ai-mic-pulse" /> : <Mic size={17} />}
                     </button>
                   )}
+                  <button type="submit" disabled={!input.trim()} className="aura-ai-send-btn" aria-label="Send message">
+                    <Send size={15} />
+                  </button>
                 </form>
                 {errorOccurred && lastUserQuery && (
                   <div className="aura-ai-retry-banner" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "6px 12px", background: "#fef2f2", borderTop: "1px solid #fee2e2", fontSize: "11px", color: "#991b1b" }}>
@@ -2750,6 +2609,7 @@ export function AuraAIFloating() {
         onClose={() => setShowChatHistoryModal(false)}
         currentMode={mode}
         onSelectSession={(session) => {
+          stopBackgroundAiExecution();
           if (session?.id) {
             auraChatStore.setConversationId(session.id);
             setConversationId(session.id);

@@ -11717,8 +11717,7 @@ div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(3) > section#abou
     margin: 0 !important;
     border-radius: 0 !important;
     border: none !important;
-    position: fixed !important;
-    inset: 0 !important;
+    position: relative;
     z-index: 10025 !important;
     box-shadow: none !important;
   }
@@ -14567,8 +14566,32 @@ div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(3) > section#abou
   animation: pulse 1s infinite;
 }
 
+.aura-ai-stop-btn {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #9b1c1c;
+  border-radius: 10px;
+  background: #b42318;
+  color: #fff;
+}
+
+.aura-ai-stop-btn:hover {
+  background: #912018;
+  color: #fff;
+}
+
+.aura-ai-stop-btn > span {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
 .aura-ai-page-input {
   flex: 1;
+  min-width: 0;
   border: none;
   background: transparent;
   font-size: 14.5px;
@@ -16152,95 +16175,6 @@ div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(3) > section#abou
   background-size: 200% 100%;
   animation: auraShimmer 1.5s infinite;
 }
-
-/* Aura AI Chat Content Refresh Transitions */
-@keyframes auraChatFadeOut {
-  0% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0px);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-8px) scale(0.985);
-    filter: blur(1.5px);
-  }
-}
-
-@keyframes auraChatFadeIn {
-  0% {
-    opacity: 0;
-    transform: translateY(10px) scale(0.985);
-    filter: blur(1.5px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0px);
-  }
-}
-
-@keyframes auraRotateIcon {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
-@keyframes auraRefreshBannerIn {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -10px) scale(0.92);
-  }
-  25% {
-    opacity: 1;
-    transform: translate(-50%, 0) scale(1);
-  }
-  80% {
-    opacity: 1;
-    transform: translate(-50%, 0) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -6px) scale(0.95);
-  }
-}
-
-.aura-ai-refresh-fading-out {
-  animation: auraChatFadeOut 0.2s cubic-bezier(0.4, 0, 0.2, 1) forwards !important;
-  pointer-events: none;
-}
-
-.aura-ai-refresh-fading-in {
-  animation: auraChatFadeIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
-}
-
-.aura-ai-btn-refreshing {
-  animation: auraRotateIcon 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
-  pointer-events: none;
-}
-
-.aura-ai-refresh-toast {
-  position: absolute;
-  top: 50px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: linear-gradient(135deg, #2b1206 0%, #4a210d 100%);
-  border: 1px solid rgba(212, 175, 55, 0.65);
-  color: #fff9ed;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 5px 14px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 14px rgba(212, 175, 55, 0.3);
-  z-index: 30;
-  pointer-events: none;
-  animation: auraRefreshBannerIn 1.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  white-space: nowrap;
-}
-
-
 
 /* MOBILE HEADER POLISH - PROPERLY CASCADED FROM DESKTOP TO SMALLEST SCREEN */
 @media (max-width: 1120px) {

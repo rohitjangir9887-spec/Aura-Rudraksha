@@ -245,6 +245,7 @@
 .aura-floating-design .aura-ai-panel-compact { height: min(675px, 82dvh); border-radius: 18px; }
 @media (max-width: 767px) {
   .aura-floating-design .aura-ai-floating-container {
+    box-sizing: border-box;
     top: var(--visible-top, 0px) !important;
     height: var(--visible-height, 100dvh) !important;
     bottom: auto !important;
@@ -269,6 +270,10 @@
   .short-screen #aura-ai-floating-panel .aura-ai-header { min-height: 38px; height: 38px; }
   .short-screen #aura-ai-floating-panel .aura-ai-mode-bar { padding-block: 2px; }
   .short-screen #aura-ai-floating-panel .aura-shortcuts-prefs { display: none; }
+  .short-screen #aura-ai-floating-panel .floating-vedic-card {
+    min-height: 0;
+    overflow-y: auto;
+  }
 }
 
 /* Keep the launch target still while the decorative halo animates. */
