@@ -21,7 +21,7 @@ export function PanditjiTrustRow() {
       <div className="aura-trust-divider" />
       <div className="aura-trust-item">
         <Truck size={13} className="aura-trust-icon" />
-        <span>FREE DEVOTIONAL DELIVERY</span>
+        <span>ORDER TRACKING</span>
       </div>
       <div className="aura-trust-divider" />
       <div className="aura-trust-item">

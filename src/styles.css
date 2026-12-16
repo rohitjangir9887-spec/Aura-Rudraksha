@@ -288,7 +288,7 @@ button, input, textarea, select { font: inherit; }
   border: 1px solid #fdfaf6 !important;
 }
 
-@media(max-width: 900px) {
+@media(max-width: 1120px) {
   .desktop-nav, .desktop-search {
     display: none !important;
   }
@@ -1888,10 +1888,10 @@ div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-t
 }
 
 /* Header Brand Logo & Desktop Layout Alignment */
-@media (min-width: 901px) {
+@media (width > 1120px) {
   .header {
     display: grid !important;
-    grid-template-columns: 1fr auto 1fr !important;
+    grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr) !important;
     align-items: center !important;
     gap: 16px !important;
     padding: 0 32px !important;
@@ -2037,7 +2037,7 @@ div#root:nth-of-type(1) > div:nth-of-type(1) > header:nth-of-type(1) > div:nth-o
   transform: scale(1.03) !important;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1120px) {
   .header {
     height: 60px !important;
     padding: 0 14px !important;
@@ -12359,7 +12359,7 @@ div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(3) > section#abou
 }
 
 .aura-ai-msg-text-user {
-  color: #fffdf9;
+  color: inherit;
   line-height: 1.45;
 }
 
@@ -16241,7 +16241,7 @@ div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(3) > section#abou
 
 
 /* MOBILE HEADER POLISH - PROPERLY CASCADED FROM DESKTOP TO SMALLEST SCREEN */
-@media (max-width: 900px) {
+@media (max-width: 1120px) {
   .header {
     padding: 0 10px !important;
     gap: 10px !important;

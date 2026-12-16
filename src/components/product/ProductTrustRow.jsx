@@ -9,9 +9,9 @@ export function ProductTrustRow({ freeShippingThreshold = 0 }) {
           <Truck size={20} />
         </div>
         <div className="trust-content">
-          <strong className="trust-title">Free Shipping</strong>
+          <strong className="trust-title">{freeShippingThreshold > 0 ? "Free Shipping" : "Delivery Options"}</strong>
           <span className="trust-desc">
-            {freeShippingThreshold > 0 ? `On orders above ₹${freeShippingThreshold}` : "Free express shipping pan-India"}
+            {freeShippingThreshold > 0 ? `Eligible orders from ₹${Number(freeShippingThreshold).toLocaleString("en-IN")}` : "Shown at checkout"}
           </span>
         </div>
       </div>

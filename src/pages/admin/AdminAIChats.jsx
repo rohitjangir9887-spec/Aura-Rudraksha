@@ -460,7 +460,7 @@ export function AdminAIChats() {
               </span>
             </div>
             <p style={{ fontSize: "11px", color: dbStatus.connected ? "#047857" : "#B45309", margin: "2px 0 0" }}>
-              Database URI: <code>{dbStatus.mongoUriMasked || "mongodb+srv://.../aurarudraksha"}</code> • Total Saved Records: <strong>{dbStatus.totalDbRecords || chats.length}</strong>
+              Database URI: <code>{dbStatus.mongoUriMasked || "Unavailable"}</code> • Total Saved Records: <strong>{dbStatus.totalDbRecords || chats.length}</strong>
             </p>
           </div>
         </div>

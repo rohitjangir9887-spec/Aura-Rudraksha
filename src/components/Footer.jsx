@@ -52,6 +52,7 @@ export function Footer() {
   const supportPhone = settings.supportPhone || "+91 9672996531";
   const supportEmail = settings.supportEmail || "aurarudrakshaofficial@gmail.com";
   const cleanPhone = supportPhone.replace(/[^0-9]/g, "");
+  const shippingThreshold = Number(settings.freeShippingThreshold) || 0;
 
   const instagramUrl = settings.instagramUrl || "https://instagram.com/aurarudraksha";
   const facebookUrl = settings.facebookUrl || "https://facebook.com/aurarudraksha";
@@ -179,8 +180,8 @@ export function Footer() {
         <div className="nf-benefit-item">
           <div className="nf-b-icon"><Truck size={20} strokeWidth={2} /></div>
           <div className="nf-b-text">
-            <b>Free Shipping</b>
-            <span>{(settings.freeShippingThreshold ?? 0) > 0 ? `On orders above ₹${settings.freeShippingThreshold}` : "On all orders nationwide"}</span>
+            <b>{shippingThreshold > 0 ? "Free Shipping" : "Delivery Options"}</b>
+            <span>{shippingThreshold > 0 ? `Eligible orders from ₹${shippingThreshold.toLocaleString("en-IN")}` : "Shown at checkout"}</span>
           </div>
         </div>
         <div className="nf-benefit-item">

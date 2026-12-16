@@ -3204,7 +3204,7 @@ export const db = {
       });
     }
 
-    const isBaseFreeShipping = subtotal === 0 || threshold === 0 || subtotal >= threshold;
+    const isBaseFreeShipping = subtotal === 0 || standardFee === 0 || (threshold > 0 && subtotal >= threshold);
     const baseShippingFee = isBaseFreeShipping ? 0 : standardFee;
     const shipping = baseShippingFee + productShippingFees;
     const isFreeShipping = (shipping === 0);

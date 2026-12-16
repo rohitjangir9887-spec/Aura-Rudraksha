@@ -1951,13 +1951,14 @@ export function AuraAIPage() {
                     if (errorOccurred) setErrorOccurred(false);
                   }}
                   onKeyDown={e => {
-                    if (e.key === "Enter" && !e.shiftKey) {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                       e.preventDefault();
                       handleSend();
                     }
                   }}
                   placeholder={mode === "panditji" ? "Poochiye Panditji se — Rashi, Rudraksha, Dharan Vidhi..." : "Apna sawaal likhein — jaise '5 Mukhi Rudraksha ke benefits' ya 'Budget under 1000'..."}
                   rows={1}
+                  aria-label="अपना प्रश्न लिखें"
                   className="aura-ai-page-input aura-ai-textarea"
                 />
                 {loading && !input.trim() ? (

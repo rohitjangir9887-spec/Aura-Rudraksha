@@ -142,7 +142,7 @@ export function Policies() {
                   {policies?.shippingPolicy || `At Aura Rudraksha, every order is treated with spiritual reverence and care. Each sacred Rudraksha bead, Mala, and divine item is energized and quality-inspected prior to dispatch.
 
 • Dispatch Timeline: Orders are processed, consecrated in our temple altar, and dispatched within 24–48 business hours.
-• Free Shipping: Complimentary nationwide air express shipping on orders above ₹499 across all pincodes in India.
+• Shipping Charges: Available delivery options, charges and any free-shipping discounts are shown at checkout.
 • Express Couriers: We ship exclusively through insured express courier partners (DTDC Express, Blue Dart, and Delhivery Air).
 • Standard Delivery Time: Metros and tier-1 cities: 2–3 days. Rest of India: 3–5 business days.
 • Sanctified Packaging: Shipped in velvet & silk pouches along with a holy Gangajal droplet vial and laboratory certificate card.

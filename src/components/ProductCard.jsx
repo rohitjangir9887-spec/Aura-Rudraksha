@@ -183,9 +183,6 @@ function ProductCardComponent({ p, onAdd, isShop = false }) {
       onPointerDown={handlePointerDown}
       onClick={handleCardClick}
       onPointerEnter={handlePreload}
-      role="link"
-      tabIndex={0}
-      onKeyDown={(e) => { if (e.key === "Enter") handleCardClick(e); }}
       whileHover={{ y: -4, transition: { duration: 0.2, ease: "easeOut" } }}
       whileTap={{ scale: 0.985 }}
       style={{ touchAction: "manipulation", WebkitTapHighlightColor: "transparent", cursor: "pointer" }}

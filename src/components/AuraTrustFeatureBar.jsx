@@ -47,8 +47,8 @@ export function AuraTrustFeatureBar() {
     {
       id: "shipping",
       icon: PackageCheck,
-      title: "Free Express Delivery",
-      subtitle: shippingThreshold > 0 ? `Orders Above ₹${shippingThreshold}` : "On All Sacred Orders",
+      title: shippingThreshold > 0 ? "Free Shipping" : "Delivery Options",
+      subtitle: shippingThreshold > 0 ? `Eligible orders from ₹${Number(shippingThreshold).toLocaleString("en-IN")}` : "Shown at Checkout",
       color: "#a54d2b",
       bgColor: "linear-gradient(135deg, #fdf6ec 0%, #f7ebd9 100%)",
       borderColor: "#faeedb"

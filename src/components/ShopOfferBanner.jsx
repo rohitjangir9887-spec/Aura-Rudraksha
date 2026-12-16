@@ -117,7 +117,7 @@ export function ShopOfferBanner() {
         <span className="shop-trust-sep">•</span>
         <span className="shop-trust-item">LAB TESTED</span>
         <span className="shop-trust-sep">•</span>
-        <span className="shop-trust-item">FREE SHIPPING</span>
+        <span className="shop-trust-item">TRACKED DELIVERY</span>
         <span className="shop-trust-sep">•</span>
         <span className="shop-trust-item">SECURE PAYMENT</span>
         <span className="shop-trust-sep">•</span>
