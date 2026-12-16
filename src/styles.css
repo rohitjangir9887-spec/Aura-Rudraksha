@@ -14530,6 +14530,8 @@ div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(3) > section#abou
 
 /* Page Input Area */
 .aura-ai-page-input-area {
+  position: relative;
+  flex-shrink: 0;
   padding: 16px 24px;
   background: #ffffff;
   border-top: 1px solid #ebdccb;
@@ -20511,7 +20513,7 @@ div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-t
 
 .aura-ai-jump-bottom-btn {
   position: absolute;
-  bottom: 92px;
+  bottom: calc(100% + 8px);
   right: 20px;
   z-index: 35;
   display: inline-flex;

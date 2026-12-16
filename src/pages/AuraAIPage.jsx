@@ -1906,26 +1906,23 @@ export function AuraAIPage() {
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Smart Jump to Latest Button */}
-            {showJumpToBottom && (
-              <button
-                type="button"
-                onClick={() => {
-                  userHasScrolledUpRef.current = false;
-                  setShowJumpToBottom(false);
-                  if (chatScrollContainerRef.current) {
-                    chatScrollContainerRef.current.scrollTo({ top: chatScrollContainerRef.current.scrollHeight, behavior: "smooth" });
-                  }
-                }}
-                className="aura-ai-jump-bottom-btn"
-              >
-                <ArrowDown size={12} />
-                <span>Jump to latest</span>
-              </button>
-            )}
-
             {/* Input Bar */}
             <div className="aura-ai-page-input-area">
+              {showJumpToBottom && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    userHasScrolledUpRef.current = false;
+                    setShowJumpToBottom(false);
+                    const messages = chatScrollContainerRef.current;
+                    messages?.scrollTo({ top: messages.scrollHeight, behavior: "smooth" });
+                  }}
+                  className="aura-ai-jump-bottom-btn"
+                >
+                  <ArrowDown size={12} />
+                  <span>Jump to latest</span>
+                </button>
+              )}
               <ChatPresentationSelector value={presentationMode} onChange={setPresentationMode} />
               <SketchPhotoTool mode={presentationMode} />
               <form

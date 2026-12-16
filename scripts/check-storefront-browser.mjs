@@ -61,6 +61,21 @@ async function checkFloatingAssistant(page) {
   await panel.waitFor({ state: "hidden" });
 }
 
+async function checkFullPageAssistant(page) {
+  await page.goto(origin + "/aura-ai");
+  const input = page.getByRole("textbox", { name: "अपना प्रश्न लिखें" });
+  const question = "रुद्राक्ष की देखभाल कैसे करें?\nHow should I store it?";
+  await input.fill(question);
+  await input.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  assert.equal(await input.inputValue(), question);
+
+  await page.locator(".aura-ai-page-messages").dispatchEvent("wheel", { deltaY: -100 });
+  await page.getByRole("button", { name: "Jump to latest" }).waitFor();
+  await page.getByRole("button", { name: "Send query" }).click();
+  const message = page.locator(".user-msg .aura-ai-page-text").getByText("How should I store it?", { exact: true });
+  await message.waitFor({ state: "visible" });
+}
+
 async function checkStorefront(width, height) {
   const context = await browser.newContext({
     viewport: { width, height },
@@ -105,6 +120,7 @@ async function checkStorefront(width, height) {
 
     await page.reload();
     await page.getByRole("heading", { name: productName, exact: true }).first().waitFor();
+    await checkFullPageAssistant(page);
     assert.deepEqual(pageErrors, [], `Unhandled browser errors at ${width}px`);
     console.log(`Storefront smoke checks passed at ${width}×${height}`);
   } finally {
