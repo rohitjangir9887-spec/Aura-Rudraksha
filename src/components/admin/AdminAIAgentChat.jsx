@@ -201,13 +201,24 @@ export function AdminAIAgentChat({
 
   useEffect(() => {
     if (typeof onStoreUpdate !== "function") return undefined;
-    return onStoreUpdate((eventName, payload) => {
-      if (eventName === "ai-settings:updated" && payload) {
-        const m = payload.activeAiModel || payload.selectedNimModel || payload.nemotronModel || payload.nvidiaModel;
+    return onStoreUpdate((detail, payloadArg, typeArg) => {
+      const eventType = typeArg || detail?.type || (typeof detail === "string" ? detail : "");
+      const data = payloadArg ?? detail?.payload;
+      if (eventType === "ai-settings:updated" && data) {
+        const m = data.activeAiModel || data.selectedNimModel || data.nemotronModel || data.nvidiaModel;
         if (m) setSelectedNimModel(m);
       }
     });
   }, []);
+
+  useEffect(() => {
+    if (!showModelModal) return undefined;
+    const handleKey = (e) => {
+      if (e.key === "Escape") setShowModelModal(false);
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [showModelModal]);
 
   useEffect(() => {
     if (subTab === "chat" && chatEndRef.current) {
@@ -535,24 +546,27 @@ export function AdminAIAgentChat({
 
   const handleSaveModel = async (e) => {
     e.preventDefault();
+    const cleanModel = String(selectedNimModel || "").trim();
+    if (!cleanModel) {
+      emitToast("Please select or enter a valid AI model ID.", "error");
+      return;
+    }
     setSavingModel(true);
     try {
-      const res = await auraAiClient.updateSettings({
-        activeAiModel: selectedNimModel,
-        nemotronModel: selectedNimModel,
-        selectedNimModel,
-        nvidiaModel: selectedNimModel
-      });
-      if (res?.success !== false) {
+      const payload = {
+        activeAiModel: cleanModel,
+        nemotronModel: cleanModel,
+        selectedNimModel: cleanModel,
+        nvidiaModel: cleanModel
+      };
+      const res = await auraAiClient.updateSettings(payload);
+      if (res?.success) {
+        const savedModel = res.data?.activeAiModel || cleanModel;
+        setSelectedNimModel(savedModel);
         if (typeof emitStoreUpdate === "function") {
-          emitStoreUpdate("ai-settings:updated", {
-            activeAiModel: selectedNimModel,
-            selectedNimModel,
-            nemotronModel: selectedNimModel,
-            nvidiaModel: selectedNimModel
-          });
+          emitStoreUpdate("ai-settings:updated", res.data || payload);
         }
-        emitToast(`Website AI model saved: ${selectedNimModel}`, "success");
+        emitToast(`Website AI model saved: ${savedModel}`, "success");
         setShowModelModal(false);
       } else {
         emitToast(res?.message || "Could not update model setting.", "error");
@@ -1412,30 +1426,50 @@ export function AdminAIAgentChat({
               </button>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-slate-700">
-                Website-Wide AI Model (Aura AI Floating Window, Pandit Ji & Admin Agent)
-              </label>
-              <select
-                value={selectedNimModel}
-                onChange={(e) => setSelectedNimModel(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#8C2B10] focus:outline-none"
-              >
-                <optgroup label="NVIDIA NIM Models">
-                  {WEBSITE_AI_MODEL_OPTIONS.filter(o => o.provider === "nvidia").map(opt => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Google Gemini Models">
-                  {WEBSITE_AI_MODEL_OPTIONS.filter(o => o.provider === "gemini").map(opt => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-slate-700">
+                  Website-Wide AI Model (Aura AI Floating Window, Pandit Ji & Admin Agent)
+                </label>
+                <select
+                  value={selectedNimModel}
+                  onChange={(e) => setSelectedNimModel(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#8C2B10] focus:outline-none"
+                >
+                  {!WEBSITE_AI_MODEL_OPTIONS.some((o) => o.id === selectedNimModel) && selectedNimModel && (
+                    <optgroup label="Custom Active Model">
+                      <option value={selectedNimModel}>{selectedNimModel}</option>
+                    </optgroup>
+                  )}
+                  <optgroup label="NVIDIA NIM Models">
+                    {WEBSITE_AI_MODEL_OPTIONS.filter(o => o.provider === "nvidia").map(opt => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Google Gemini Models">
+                    {WEBSITE_AI_MODEL_OPTIONS.filter(o => o.provider === "gemini").map(opt => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-medium text-slate-600">
+                  Or Enter Custom NIM / Gemini Model ID
+                </label>
+                <input
+                  type="text"
+                  value={selectedNimModel}
+                  onChange={(e) => setSelectedNimModel(e.target.value)}
+                  placeholder="e.g. nvidia/nemotron-3-ultra-550b-a55b"
+                  className="w-full rounded-lg border border-slate-300 bg-[#F8FAFC] px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-[#8C2B10] focus:bg-white focus:outline-none"
+                />
+              </div>
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">

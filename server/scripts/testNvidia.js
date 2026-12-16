@@ -16,9 +16,9 @@ async function testNvidiaModels() {
   const testModels = [
     "nvidia/nemotron-3-super-120b-a12b",
     "nvidia/llama-3.1-nemotron-70b-instruct",
-    "meta/llama-3.3-70b-instruct",
-    "meta/llama-3.1-70b-instruct",
-    "deepseek-ai/deepseek-r1"
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "mistralai/mistral-large-2-instruct",
+    "deepseek-ai/deepseek-v4-pro-0813"
   ];
 
   for (const m of testModels) {

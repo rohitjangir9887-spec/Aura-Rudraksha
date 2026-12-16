@@ -209,3 +209,23 @@ export async function deleteUserMemory({ userId, guestSessionId, memoryKey }) {
     return false;
   }
 }
+
+/**
+ * Clear all long-term memories scoped strictly to a userId or guestSessionId.
+ */
+export async function clearUserMemories({ userId, guestSessionId }) {
+  const effectiveId = String(userId && userId !== "guest" ? userId : (guestSessionId || "")).trim();
+  if (!effectiveId) return false;
+
+  if (!isDbConnected()) {
+    return inMemoryStore.delete(effectiveId);
+  }
+
+  try {
+    await AuraAIMemory.deleteMany({ userId: effectiveId });
+    return true;
+  } catch (err) {
+    console.warn("[MemoryService] Failed to clear memories:", err?.message);
+    return false;
+  }
+}

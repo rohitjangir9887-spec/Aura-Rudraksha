@@ -343,6 +343,57 @@ export const auraChatStore = {
     }
   },
 
+  updateSavedKundali(id, updates) {
+    if (!id || !updates || !updates.dob) return this.addSavedKundali(updates);
+    try {
+      this.setBirthDetailsCleared(false);
+      const uid = this.getCurrentUserUid();
+      const kundaliKey = `aura_ai_saved_kundalis_${uid}`;
+      const existingList = this.getSavedKundalis();
+      const idx = existingList.findIndex(k => k.id === id);
+      if (idx === -1) {
+        return this.addSavedKundali({ ...updates, id });
+      }
+      const prev = existingList[idx];
+      const cleanName = this.cleanKundaliName(updates.name || updates.devoteeName || prev.name || "Devotee") || "Devotee";
+      const cleanTime = String(updates.birthTime || updates.time || prev.birthTime || prev.time || "12:00").trim() || "12:00";
+      const cleanPlace = String(updates.birthPlace || updates.place || prev.birthPlace || prev.place || "").trim();
+      const cleanDob = String(updates.dob).trim();
+
+      const updatedEntry = {
+        ...prev,
+        ...updates,
+        id: prev.id,
+        name: cleanName,
+        dob: cleanDob,
+        birthTime: cleanTime,
+        time: cleanTime,
+        birthPlace: cleanPlace,
+        place: cleanPlace,
+        concern: updates.concern || prev.concern || "all",
+        relation: updates.relation || prev.relation || "Self",
+        savedAt: prev.savedAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+
+      const nextList = [...existingList];
+      nextList[idx] = updatedEntry;
+      localStorage.setItem(kundaliKey, JSON.stringify(nextList));
+
+      const currentActive = this.getVerifiedBirthDetails();
+      if (!currentActive || currentActive.id === prev.id || (currentActive.dob === prev.dob && this.cleanKundaliName(currentActive.name || "").toLowerCase() === this.cleanKundaliName(prev.name || "").toLowerCase())) {
+        localStorage.setItem(`aura_ai_birth_details_${uid}`, JSON.stringify(updatedEntry));
+        window.dispatchEvent(new CustomEvent("aura_ai_birth_details_updated", { detail: { uid, details: updatedEntry } }));
+      }
+
+      window.dispatchEvent(new CustomEvent("aura_ai_saved_kundalis_updated", { detail: { uid, kundalis: nextList } }));
+      return nextList;
+    } catch (e) {
+      console.warn("Could not update saved kundali:", e);
+      return this.getSavedKundalis();
+    }
+  },
+
   deleteSavedKundali(id, fallbackIndex = -1, fallbackProfile = null) {
     try {
       const uid = this.getCurrentUserUid();
@@ -467,13 +518,19 @@ export const auraChatStore = {
         (current?.dob === details.dob ? current?.id : undefined) ||
         "prof_" + Date.now() + "_" + Math.random().toString(36).substring(2, 6);
 
+      const resolvedConcern = details.concern || matchedSaved?.concern || "all";
+      const resolvedRelation = details.relation || matchedSaved?.relation || "Self";
+
       // Skip redundant storage writes and event spam if details are identical
       if (
         current &&
+        current.id === resolvedId &&
         current.dob === details.dob &&
         (current.birthTime || current.time) === cleanTime &&
         (current.birthPlace || current.place) === cleanPlace &&
-        (current.name || "") === resolvedName
+        (current.name || "") === resolvedName &&
+        (current.concern || "all") === resolvedConcern &&
+        (current.relation || "Self") === resolvedRelation
       ) {
         return current;
       }
@@ -1046,7 +1103,6 @@ export const auraChatStore = {
     const trigger = {
       mode,
       prompt: String(prompt || ""),
-      voiceCall: Boolean(options?.voiceCall),
       startNewChat: Boolean(options?.startNewChat),
       createdAt: Date.now()
     };

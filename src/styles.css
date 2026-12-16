@@ -20646,21 +20646,3 @@ div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-t
   outline: 2px solid #fff;
   outline-offset: 3px;
 }
-
-.aura-pandit-voice-entry {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 34px;
-  padding: 4px 12px;
-  border: 1px solid #a66528;
-  border-radius: 20px;
-  background: #8a451e;
-  color: #fff8ec;
-  font: inherit;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.aura-pandit-voice-entry:hover { background: #713614; }
-.aura-pandit-voice-entry:focus-visible { outline: 2px solid #8a451e; outline-offset: 3px; }

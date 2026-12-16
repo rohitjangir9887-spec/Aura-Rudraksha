@@ -136,16 +136,9 @@ try {
     const rawAdmin = localStorage.getItem(ADMIN_VERIFY_CACHE_KEY);
     if (rawAdmin) {
       const parsed = JSON.parse(rawAdmin);
-      if (parsed && parsed.verifiedAt && (Date.now() - parsed.verifiedAt < ADMIN_VERIFY_TTL)) {
+      if (parsed && parsed.authorized === true && parsed.verifiedAt && (Date.now() - parsed.verifiedAt < ADMIN_VERIFY_TTL)) {
         inMemoryAdminVerification = parsed;
       }
-    }
-    if (import.meta.env.DEV && !inMemoryAdminVerification && localStorage.getItem("isAdmin") === "true") {
-      inMemoryAdminVerification = {
-        authorized: true,
-        user: { email: localStorage.getItem("user_email") || "Admin" },
-        verifiedAt: Date.now()
-      };
     }
   }
 } catch (_) {}
@@ -258,25 +251,35 @@ export const authClient = {
   },
 
   getCachedAdminVerification: () => {
+    const hasActiveAuthContext = () => {
+      if (auth.currentUser && !auth.currentUser.isAnonymous) return true;
+      if (inMemoryCachedUser && !inMemoryCachedUser.isAnonymous && (inMemoryCachedUser.uid || inMemoryCachedUser.email)) return true;
+      if (typeof window !== "undefined") {
+        try {
+          if (localStorage.getItem("user_token") || localStorage.getItem("aura_admin_token") || localStorage.getItem(USER_CACHE_KEY)) {
+            return true;
+          }
+        } catch (_) {}
+      }
+      return false;
+    };
+
     if (!inMemoryAdminVerification && typeof window !== "undefined") {
       try {
         const rawAdmin = localStorage.getItem(ADMIN_VERIFY_CACHE_KEY);
         if (rawAdmin) {
           const parsed = JSON.parse(rawAdmin);
-          if (parsed && parsed.authorized && parsed.verifiedAt && (Date.now() - parsed.verifiedAt < ADMIN_VERIFY_TTL)) {
+          if (parsed && parsed.authorized === true && parsed.verifiedAt && (Date.now() - parsed.verifiedAt < ADMIN_VERIFY_TTL)) {
             inMemoryAdminVerification = parsed;
           }
         }
-        if (!inMemoryAdminVerification && localStorage.getItem("isAdmin") === "true") {
-          inMemoryAdminVerification = {
-            authorized: true,
-            user: { email: localStorage.getItem("user_email") || "Admin" },
-            verifiedAt: Date.now()
-          };
-        }
       } catch (_) {}
     }
-    if (!inMemoryAdminVerification) return null;
+    if (!inMemoryAdminVerification || !inMemoryAdminVerification.authorized) return null;
+    if (!hasActiveAuthContext()) {
+      inMemoryAdminVerification = null;
+      return null;
+    }
     const now = Date.now();
     if (now - (inMemoryAdminVerification.verifiedAt || 0) > ADMIN_VERIFY_TTL) {
       inMemoryAdminVerification = null;

@@ -139,12 +139,23 @@ export function AdminAI() {
 
   useEffect(() => {
     if (typeof onStoreUpdate !== "function") return undefined;
-    return onStoreUpdate((eventName, payload) => {
-      if (eventName === "ai-settings:updated" && payload) {
-        syncSettingsFromServer(payload);
+    return onStoreUpdate((detail, payloadArg, typeArg) => {
+      const eventType = typeArg || detail?.type || (typeof detail === "string" ? detail : "");
+      const data = payloadArg ?? detail?.payload;
+      if (eventType === "ai-settings:updated" && data) {
+        syncSettingsFromServer(data);
       }
     });
   }, [syncSettingsFromServer]);
+
+  useEffect(() => {
+    if (!selectedConvo) return undefined;
+    const handleKey = (e) => {
+      if (e.key === "Escape") setSelectedConvo(null);
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [selectedConvo]);
 
   const loadDiagnostics = useCallback(async (refreshTrends = false) => {
     setLoadingDiagnostics(true);
@@ -1137,38 +1148,50 @@ export function AdminAI() {
 
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-slate-700">Active Website-Wide AI Model</label>
-                  <select
-                    value={settings.activeAiModel || settings.nemotronModel || "nvidia/llama-3.1-nemotron-70b-instruct"}
-                    onChange={(e) =>
-                      setSettings((s) => ({
-                        ...s,
-                        activeAiModel: e.target.value,
-                        selectedNimModel: e.target.value,
-                        nemotronModel: e.target.value,
-                        nvidiaModel: e.target.value
-                      }))
-                    }
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-[#8C2B10] focus:outline-none"
-                  >
-                    <optgroup label="NVIDIA NIM Models">
-                      {availableModels
-                        .filter((opt) => opt.provider === "nvidia")
-                        .map((opt) => (
-                          <option key={opt.id} value={opt.id}>
-                            {opt.label}
-                          </option>
-                        ))}
-                    </optgroup>
-                    <optgroup label="Google Gemini Models">
-                      {availableModels
-                        .filter((opt) => opt.provider === "gemini")
-                        .map((opt) => (
-                          <option key={opt.id} value={opt.id}>
-                            {opt.label}
-                          </option>
-                        ))}
-                    </optgroup>
-                  </select>
+                  {(() => {
+                    const currentConfigModel =
+                      settings.activeAiModel || settings.selectedNimModel || settings.nemotronModel || "nvidia/llama-3.1-nemotron-70b-instruct";
+                    const isKnownConfigModel = availableModels.some((opt) => opt.id === currentConfigModel);
+                    return (
+                      <select
+                        value={currentConfigModel}
+                        onChange={(e) =>
+                          setSettings((s) => ({
+                            ...s,
+                            activeAiModel: e.target.value,
+                            selectedNimModel: e.target.value,
+                            nemotronModel: e.target.value,
+                            nvidiaModel: e.target.value
+                          }))
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:border-[#8C2B10] focus:outline-none"
+                      >
+                        {!isKnownConfigModel && currentConfigModel && (
+                          <optgroup label="Custom Active Model">
+                            <option value={currentConfigModel}>{currentConfigModel}</option>
+                          </optgroup>
+                        )}
+                        <optgroup label="NVIDIA NIM Models">
+                          {availableModels
+                            .filter((opt) => opt.provider === "nvidia")
+                            .map((opt) => (
+                              <option key={opt.id} value={opt.id}>
+                                {opt.label}
+                              </option>
+                            ))}
+                        </optgroup>
+                        <optgroup label="Google Gemini Models">
+                          {availableModels
+                            .filter((opt) => opt.provider === "gemini")
+                            .map((opt) => (
+                              <option key={opt.id} value={opt.id}>
+                                {opt.label}
+                              </option>
+                            ))}
+                        </optgroup>
+                      </select>
+                    );
+                  })()}
                 </div>
               </div>
 

@@ -5,6 +5,7 @@ import { AdminLayout } from "../../components/AdminLayout";
 import { motion } from "framer-motion";
 import { db, onStoreUpdate } from "../../lib/db";
 import { auraAiClient } from "../../lib/auraAiClient";
+import { WEBSITE_AI_MODEL_OPTIONS } from "../../lib/websiteAiModels";
 import { authClient } from "../../lib/authClient";
 import {
   getPuterMediaStatus, signInToPuter, signOutPuter, uploadMedia, subscribePuterStatus,
@@ -51,6 +52,7 @@ export function Admin() {
   const [stats, setStats] = useState(getInitialStats);
   const [recentOrders, setRecentOrders] = useState(() => (db.getOrders() || []).slice(0, 5));
   const [storeSettings, setStoreSettings] = useState(() => db.getSettings?.() || { enableCod: true, enableOnlinePayment: true });
+  const [activeAiModel, setActiveAiModel] = useState("nvidia/llama-3.1-nemotron-70b-instruct");
   const [togglingPaymentKey, setTogglingPaymentKey] = useState(null);
 
   const handleTogglePaymentSetting = async (key, label) => {
@@ -405,18 +407,25 @@ export function Admin() {
       }
 
       // Fresh live data from MongoDB
-      const [productsRes, ordersRes, customersRes, analyticsRes, aiMetricsRes] = await Promise.allSettled([
+      const [productsRes, ordersRes, customersRes, analyticsRes, aiMetricsRes, aiSettingsRes] = await Promise.allSettled([
         db.fetchProducts(),
         db.fetchOrders(),
         db.fetchCustomers(),
         db.fetchAnalytics(),
         auraAiClient.getAnalytics().catch(() => ({ totalConvos: 0 })),
+        auraAiClient.getSettings().catch(() => null),
         db.fetchSettings?.().then(s => {
           if (mountedRef.current && s) setStoreSettings(s);
         }).catch(() => {})
       ]);
 
       if (!mountedRef.current) return;
+
+      if (aiSettingsRes.status === "fulfilled" && aiSettingsRes.value) {
+        const s = aiSettingsRes.value;
+        const resolvedModel = s.activeAiModel || s.selectedNimModel || s.nemotronModel || s.nvidiaModel;
+        if (resolvedModel) setActiveAiModel(resolvedModel);
+      }
 
       const rejectedStatuses = [productsRes, ordersRes, customersRes, analyticsRes].filter(r => r.status === "rejected");
       if (rejectedStatuses.length === 4) {
@@ -514,7 +523,13 @@ export function Admin() {
     });
 
     let debounceTimer = null;
-    const unsubStore = onStoreUpdate(() => {
+    const unsubStore = onStoreUpdate((detail, payloadArg, typeArg) => {
+      const eventType = typeArg || detail?.type || (typeof detail === "string" ? detail : "");
+      const data = payloadArg ?? detail?.payload;
+      if (eventType === "ai-settings:updated" && data) {
+        const m = data.activeAiModel || data.selectedNimModel || data.nemotronModel || data.nvidiaModel;
+        if (m && mountedRef.current) setActiveAiModel(m);
+      }
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         if (!mountedRef.current) return;
@@ -648,6 +663,44 @@ export function Admin() {
             </div>
           </div>
         </div>
+
+        {/* Connection Notice Banner if metrics failed */}
+        {fetchError && (
+          <div style={{
+            background: "#fff8eb",
+            border: "1px solid #f59e0b",
+            color: "#92400e",
+            borderRadius: "10px",
+            padding: "10px 14px",
+            marginBottom: "16px",
+            fontSize: "12px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "10px"
+          }}>
+            <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <AlertCircle size={15} />
+              <span>{fetchError}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => refreshDashboard(true)}
+              style={{
+                background: "#92400e",
+                color: "#fff",
+                border: "none",
+                borderRadius: "6px",
+                padding: "4px 10px",
+                fontSize: "11px",
+                fontWeight: 600,
+                cursor: "pointer"
+              }}
+            >
+              Retry Sync
+            </button>
+          </div>
+        )}
 
         {/* MongoDB Connection Status & Troubleshooting Component */}
         <div style={{ marginBottom: '20px' }}>
@@ -787,86 +840,97 @@ export function Admin() {
         </div>
 
         {/* ADMIN SECURITY SHIELD & VEDIC AI ENGINE STATUS BANNER */}
-        <div style={{
-          background: "linear-gradient(135deg, #1e293b 0%, #0f172a 100%)",
-          borderRadius: "14px",
-          padding: "16px 20px",
-          marginBottom: "20px",
-          color: "#fff",
-          boxShadow: "0 6px 20px rgba(15, 23, 42, 0.2)",
-          display: "flex",
-          flexDirection: "column",
-          gap: "12px"
-        }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <div style={{ background: "rgba(16, 185, 129, 0.2)", color: "#10b981", width: 36, height: 36, borderRadius: 8, display: "grid", placeItems: "center" }}>
-                <ShieldCheck size={20} />
+        {(() => {
+          const activeModelMeta = WEBSITE_AI_MODEL_OPTIONS.find((m) => m.id === activeAiModel);
+          const activeModelLabel = activeModelMeta?.label || activeAiModel || "NVIDIA Nemotron AI";
+          const activeModelShort = String(activeAiModel || "nvidia/llama-3.1-nemotron-70b-instruct").split("/").pop();
+          return (
+            <div style={{
+              background: "linear-gradient(135deg, #1e293b 0%, #0f172a 100%)",
+              borderRadius: "14px",
+              padding: "16px 20px",
+              marginBottom: "20px",
+              color: "#fff",
+              boxShadow: "0 6px 20px rgba(15, 23, 42, 0.2)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "12px"
+            }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <div style={{ background: "rgba(16, 185, 129, 0.2)", color: "#10b981", width: 36, height: 36, borderRadius: 8, display: "grid", placeItems: "center" }}>
+                    <ShieldCheck size={20} />
+                  </div>
+                  <div>
+                    <h3 style={{ fontSize: "15px", fontWeight: 700, margin: 0, color: "#f8fafc", display: "flex", alignItems: "center", gap: "6px" }}>
+                      Admin Security Shield &amp; AI Engine Status
+                      <span style={{ fontSize: "10px", background: "#065f46", color: "#6ee7b7", padding: "2px 8px", borderRadius: "12px", fontWeight: 700 }}>
+                        🛡️ ACTIVE &amp; SECURE
+                      </span>
+                    </h3>
+                    <span style={{ fontSize: "11px", color: "#94a3b8" }}>
+                      JWT Session Auth • TLS/SSL Encrypted MongoDB • {activeModelLabel}
+                    </span>
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                  <Link
+                    to="/admin/ai"
+                    style={{ fontSize: "11px", color: "#cbd5e1", background: "rgba(255,255,255,0.08)", padding: "4px 10px", borderRadius: "6px", display: "inline-flex", alignItems: "center", gap: "5px", textDecoration: "none" }}
+                    title="Manage active website AI model"
+                  >
+                    <Sparkles size={13} color="#f59e0b" /> {activeModelShort} Ready
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      emitToast("🛡️ Security Audit: Admin token active, SSL MongoDB connected, CSRF & Rate Limits verified.", "success");
+                    }}
+                    style={{
+                      background: "#10b981",
+                      color: "#fff",
+                      border: "none",
+                      borderRadius: "6px",
+                      padding: "5px 12px",
+                      fontSize: "11px",
+                      fontWeight: "700",
+                      cursor: "pointer"
+                    }}
+                  >
+                    Run Security Check
+                  </button>
+                </div>
               </div>
-              <div>
-                <h3 style={{ fontSize: "15px", fontWeight: 700, margin: 0, color: "#f8fafc", display: "flex", alignItems: "center", gap: "6px" }}>
-                  Admin Security Shield &amp; AI Engine Status
-                  <span style={{ fontSize: "10px", background: "#065f46", color: "#6ee7b7", padding: "2px 8px", borderRadius: "12px", fontWeight: 700 }}>
-                    🛡️ ACTIVE &amp; SECURE
-                  </span>
-                </h3>
-                <span style={{ fontSize: "11px", color: "#94a3b8" }}>
-                  JWT Session Auth • TLS/SSL Encrypted MongoDB • Nemotron-3 Super 120B Vedic Intelligence
-                </span>
-              </div>
-            </div>
-            <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-              <span style={{ fontSize: "11px", color: "#cbd5e1", background: "rgba(255,255,255,0.08)", padding: "4px 10px", borderRadius: "6px", display: "inline-flex", alignItems: "center", gap: "5px" }}>
-                <Sparkles size={13} color="#f59e0b" /> Nemotron Super AI Ready
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  emitToast("🛡️ Security Audit: Admin token active, SSL MongoDB connected, CSRF & Rate Limits verified.", "success");
-                }}
-                style={{
-                  background: "#10b981",
-                  color: "#fff",
-                  border: "none",
-                  borderRadius: "6px",
-                  padding: "5px 12px",
-                  fontSize: "11px",
-                  fontWeight: "700",
-                  cursor: "pointer"
-                }}
-              >
-                Run Security Check
-              </button>
-            </div>
-          </div>
 
-          <div style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-            gap: "10px",
-            background: "rgba(255,255,255,0.04)",
-            padding: "10px 14px",
-            borderRadius: "8px",
-            fontSize: "11px"
-          }}>
-            <div>
-              <span style={{ color: "#94a3b8" }}>Database Link: </span>
-              <b style={{ color: connected ? "#34d399" : "#fbbf24" }}>{connected ? "Live MongoDB Cluster" : "Reconnecting DB..."}</b>
+              <div style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                gap: "10px",
+                background: "rgba(255,255,255,0.04)",
+                padding: "10px 14px",
+                borderRadius: "8px",
+                fontSize: "11px"
+              }}>
+                <div>
+                  <span style={{ color: "#94a3b8" }}>Database Link: </span>
+                  <b style={{ color: connected ? "#34d399" : "#fbbf24" }}>{connected ? "Live MongoDB Cluster" : "Reconnecting DB..."}</b>
+                </div>
+                <div>
+                  <span style={{ color: "#94a3b8" }}>AI Model Engine: </span>
+                  <b style={{ color: "#38bdf8" }}>{activeModelShort}</b>
+                </div>
+                <div>
+                  <span style={{ color: "#94a3b8" }}>Order ID Generator: </span>
+                  <b style={{ color: "#a7f3d0" }}>AURA-9D Strict Unique</b>
+                </div>
+                <div>
+                  <span style={{ color: "#94a3b8" }}>Refund 2FA / OTP: </span>
+                  <b style={{ color: "#fcd34d" }}>Protected</b>
+                </div>
+              </div>
             </div>
-            <div>
-              <span style={{ color: "#94a3b8" }}>AI Model Engine: </span>
-              <b style={{ color: "#38bdf8" }}>nemotron-3-super-120b</b>
-            </div>
-            <div>
-              <span style={{ color: "#94a3b8" }}>Order ID Generator: </span>
-              <b style={{ color: "#a7f3d0" }}>AURA-9D Strict Unique</b>
-            </div>
-            <div>
-              <span style={{ color: "#94a3b8" }}>Refund 2FA / OTP: </span>
-              <b style={{ color: "#fcd34d" }}>Protected</b>
-            </div>
-          </div>
-        </div>
+          );
+        })()}
 
         {/* Cloud Storage & Sync Health Monitoring Panel */}
         <div style={{

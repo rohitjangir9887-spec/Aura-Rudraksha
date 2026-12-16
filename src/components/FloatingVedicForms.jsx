@@ -71,7 +71,7 @@ export function FloatingBirthForm({ value, onChange, onClose, onSubmit }) {
           <option value="custom">अन्य विशेष संकल्प (Custom)</option>
           </select>
         </label>
-        <button type="submit"><Grid2X2 size={16} />कुंडली बनाएं</button>
+        <button type="submit"><Grid2X2 size={16} />{value.id ? "कुंडली अपडेट करें" : "कुंडली बनाएं"}</button>
       </form>
     </Card>
   );

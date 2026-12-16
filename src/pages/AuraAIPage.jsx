@@ -95,11 +95,13 @@ export function AuraAIPage() {
   });
   const birthDetailsClearedRef = useRef(false);
   const [birthForm, setBirthForm] = useState({
+    id: "",
     name: "",
     dob: "",
     time: "",
     place: "",
-    concern: "career"
+    concern: "career",
+    relation: "Self"
   });
   const navigate = useNavigate();
   const [isExpanded, setIsExpanded] = useState(false);
@@ -200,11 +202,13 @@ export function AuraAIPage() {
     const promptText = `नमस्ते पंडित जी 🙏 मेरा नाम ${cleanName} है।\n• जन्म तिथि: ${birthForm.dob}\n• जन्म समय: ${cleanTime}\n• जन्म स्थान: ${cleanPlace}\n• मुख्य संकल्प / समस्या: ${concernLabels[birthForm.concern] || birthForm.concern}\n\nकृपया एक अनुभवी वैदिक पंडित जी की तरह मेरी संपूर्ण विस्तृत जन्म कुंडली (Full Detailed Kundali) देखकर बताइए:\n1. अभी मेरे जीवन में क्या-क्या परेशानी चल रही है?\n2. यह परेशानी क्यों, कब से और कैसे चल रही है?\n3. यह परेशानी कब ठीक होगी और मेरा भाग्योदय कब होगा?\n4. सभी 9 ग्रहों, 12 भावों व महादशा का पूरा फल तथा सर्वोत्तम सिद्ध नेपाली रुद्राक्ष व लाल किताब उपाय बताइए।`;
 
     const verifiedDetails = {
+      ...(birthForm.id ? { id: birthForm.id } : {}),
       name: cleanName,
       dob: birthForm.dob,
       birthTime: cleanTime,
       birthPlace: cleanPlace,
-      concern: birthForm.concern
+      concern: birthForm.concern,
+      relation: birthForm.relation || "Self"
     };
     birthDetailsClearedRef.current = false;
     const saved = auraChatStore.saveVerifiedBirthDetails(verifiedDetails, { userInitiated: true }) || verifiedDetails;
@@ -355,7 +359,7 @@ export function AuraAIPage() {
     const handleBirthDetailsCleared = () => {
       birthDetailsClearedRef.current = true;
       setActiveBirthDetails(null);
-      setBirthForm({ name: "", dob: "", time: "", place: "", concern: "career" });
+      setBirthForm({ id: "", name: "", dob: "", time: "", place: "", concern: "career", relation: "Self" });
       setShowBirthForm(false);
       setIsKundliCardCollapsed(false);
     };
@@ -1349,11 +1353,13 @@ export function AuraAIPage() {
                 onEditBirthDetails={() => {
                   if (activeBirthDetails) {
                     setBirthForm({
+                      id: activeBirthDetails.id || "",
                       name: activeBirthDetails.name || "",
                       dob: activeBirthDetails.dob || "",
-                      time: activeBirthDetails.birthTime || "",
-                      place: activeBirthDetails.birthPlace || "",
-                      concern: activeBirthDetails.concern || "career"
+                      time: activeBirthDetails.birthTime || activeBirthDetails.time || "",
+                      place: activeBirthDetails.birthPlace || activeBirthDetails.place || "",
+                      concern: activeBirthDetails.concern || "career",
+                      relation: activeBirthDetails.relation || "Self"
                     });
                   }
                   setShowBirthForm(true);
@@ -1424,11 +1430,13 @@ export function AuraAIPage() {
                   onEdit={() => {
                     if (activeBirthDetails) {
                       setBirthForm({
+                        id: activeBirthDetails.id || "",
                         name: activeBirthDetails.name || "",
                         dob: activeBirthDetails.dob || "",
-                        time: activeBirthDetails.birthTime || "",
-                        place: activeBirthDetails.birthPlace || "",
-                        concern: activeBirthDetails.concern || "career"
+                        time: activeBirthDetails.birthTime || activeBirthDetails.time || "",
+                        place: activeBirthDetails.birthPlace || activeBirthDetails.place || "",
+                        concern: activeBirthDetails.concern || "career",
+                        relation: activeBirthDetails.relation || "Self"
                       });
                     }
                     setShowBirthForm(true);
@@ -1437,7 +1445,7 @@ export function AuraAIPage() {
                     birthDetailsClearedRef.current = true;
                     auraChatStore.clearActiveBirthDetails();
                     setActiveBirthDetails(null);
-                    setBirthForm({ name: "", dob: "", time: "", place: "", concern: "career" });
+                    setBirthForm({ id: "", name: "", dob: "", time: "", place: "", concern: "career", relation: "Self" });
                     setShowBirthForm(false);
                     setIsKundliCardCollapsed(false);
                     emitToast("सक्रिय कुंडली हटा दी गई", "info");

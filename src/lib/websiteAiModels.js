@@ -22,22 +22,22 @@ export const WEBSITE_AI_MODEL_OPTIONS = [
     description: "Fast, instruction-tuned NVIDIA model for shopping assistance & customer support."
   },
   {
-    id: "meta/llama-3.3-70b-instruct",
-    label: "Meta Llama-3.3-70B-Instruct (NIM)",
+    id: "nvidia/nemotron-3.5-lightning-30b-a3b",
+    label: "NVIDIA Nemotron-3.5 Lightning 30B",
+    provider: "nvidia",
+    badge: "Ultra Fast",
+    description: "Low-latency 30B NVIDIA MoE model tuned for rapid storefront chat."
+  },
+  {
+    id: "mistralai/mistral-large-2-instruct",
+    label: "Mistral Large 2 Instruct (NIM)",
     provider: "nvidia",
     badge: "Multilingual",
-    description: "Balanced 70B general assistant hosted on NVIDIA NIM."
+    description: "High-accuracy multilingual assistant hosted on NVIDIA NIM."
   },
   {
-    id: "mistralai/mixtral-8x22b-instruct-v0.1",
-    label: "Mixtral 8x22B Instruct (NIM)",
-    provider: "nvidia",
-    badge: "Fast MoE",
-    description: "Mixture-of-Experts model for fast storefront responses."
-  },
-  {
-    id: "deepseek-ai/deepseek-r1",
-    label: "DeepSeek-R1 Reasoning (NIM)",
+    id: "deepseek-ai/deepseek-v4-pro-0813",
+    label: "DeepSeek-V4 Pro (NIM)",
     provider: "nvidia",
     badge: "Deep Reasoning",
     description: "Step-by-step analytical reasoning model via NVIDIA NIM."

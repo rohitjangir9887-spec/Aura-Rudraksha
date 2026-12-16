@@ -124,4 +124,18 @@ describe('auraAiClient', () => {
         assert.ok(doneData.text.includes('पूर्ण उत्तर है'));
         assert.ok(result.text.includes('पूर्ण उत्तर है'));
     });
+
+    test('updateSettings returns success: false on non-OK HTTP responses instead of reporting success', async () => {
+        const mockFetch = vi.fn().mockResolvedValue({
+            ok: false,
+            status: 403,
+            json: async () => ({ message: 'Admin authorization required' })
+        });
+        vi.stubGlobal('fetch', mockFetch);
+
+        const res = await auraAiClient.updateSettings({ activeAiModel: 'nvidia/nemotron-3-super-120b-a12b' });
+        assert.strictEqual(res.success, false);
+        assert.strictEqual(res.status, 403);
+        assert.ok(res.message.includes('Admin authorization required'));
+    });
 });

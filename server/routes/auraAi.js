@@ -26,7 +26,9 @@ import {
   getPublicTrendsEndpoint,
   calculateKundaliMilanEndpoint,
   calculateNumerologyEndpoint,
-  getDailyPanchangEndpoint
+  getDailyPanchangEndpoint,
+  saveVoiceCallSummaryEndpoint,
+  clearUserMemoryEndpoint
 } from "../controllers/auraAiController.js";
 import {
   handleAdminAgentChat,
@@ -60,6 +62,7 @@ router.get("/panchang", optionalAuth, getDailyPanchangEndpoint);
 router.get("/notes", optionalAuth, getUserNotesEndpoint);
 router.post("/notes", optionalAuth, setUserNoteEndpoint);
 router.delete("/notes/:key", optionalAuth, deleteUserNoteEndpoint);
+router.delete("/memory", optionalAuth, clearUserMemoryEndpoint);
 router.post("/generate-description", optionalAuth, generateProductDescription);
 router.post("/generate-keywords", optionalAuth, generateProductKeywords);
 router.post("/track", optionalAuth, trackAuraAIAction);
@@ -67,6 +70,7 @@ router.get("/settings", getAuraAISettings);
 router.get("/public-trends", getPublicTrendsEndpoint);
 router.get("/conversations", optionalAuth, getAuraAIConversations);
 router.get("/conversations/:id", optionalAuth, getAuraAIConversationById);
+router.post("/conversations/:id/voice-summary", optionalAuth, saveVoiceCallSummaryEndpoint);
 router.delete("/conversations/:id", optionalAuth, deleteAuraAIConversation);
 
 // Admin Autonomous Agent & Command Center endpoints (Strictly Protected by requireAdmin)

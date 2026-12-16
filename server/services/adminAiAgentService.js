@@ -40,11 +40,11 @@ export const memWorkLogs = [];
 
 export const NIM_FALLBACK_MODELS = [
   "nvidia/llama-3.1-nemotron-70b-instruct",
-  "meta/llama-3.3-70b-instruct",
-  "nvidia/nemotron-3-ultra-550b-a55b",
   "nvidia/nemotron-3-super-120b-a12b",
-  "mistralai/mixtral-8x22b-instruct-v0.1",
-  "deepseek-ai/deepseek-r1"
+  "nvidia/nemotron-3-ultra-550b-a55b",
+  "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "mistralai/mistral-large-2-instruct",
+  "deepseek-ai/deepseek-v4-pro-0813"
 ];
 
 // All navigable pages on Storefront + Admin Dashboard for Live Chat Preview

@@ -1038,7 +1038,7 @@ Generate complete, authentic Vedic SEO & Product Data JSON with 15-30 clean natu
     const seoCandidates = [...new Set([
       preferredSeoModel,
       "nvidia/llama-3.1-nemotron-70b-instruct",
-      "meta/llama-3.3-70b-instruct",
+      "nvidia/nemotron-3.5-lightning-30b-a3b",
       NEMOTRON_NIM_MODEL
     ].filter(Boolean))].slice(0, 3);
 

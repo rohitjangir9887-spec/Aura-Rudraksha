@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ShieldCheck, ArrowLeft, LogIn, AlertCircle, Mail, Phone, Chrome, UserPlus, Copy, Check } from "lucide-react";
@@ -24,6 +24,7 @@ export function AdminLogin() {
 
   const navigate = useNavigate();
   const location = useLocation();
+  const verifyingRef = useRef(false);
 
   const currentHost = typeof window !== "undefined" ? window.location.hostname : "";
   const isUnauthorizedDomain = error.includes("Domain not authorized") || error.includes("unauthorized-domain");
@@ -65,6 +66,8 @@ export function AdminLogin() {
   }, [mode]);
 
   const verifyAdminAndRedirect = async () => {
+    if (verifyingRef.current) return;
+    verifyingRef.current = true;
     try {
       setLoading(true);
       const token = await authClient.getToken(false, true);
@@ -72,7 +75,6 @@ export function AdminLogin() {
       if (!token) {
         setError("Access Denied: Session token not found. Please log in with your administrator account.");
         authClient.clearAdminCache();
-        setLoading(false);
         return;
       }
       
@@ -86,7 +88,6 @@ export function AdminLogin() {
       if (!res || !res.ok) {
         setError("Access Denied: Only designated administrator accounts can access this portal.");
         authClient.clearAdminCache();
-        setLoading(false);
         return;
       }
 
@@ -94,7 +95,6 @@ export function AdminLogin() {
       if (!json || !json.success || !json.authorized || json.role !== "admin") {
         setError("Access Denied: Only designated administrator accounts can access this portal.");
         authClient.clearAdminCache();
-        setLoading(false);
         return;
       }
 
@@ -106,6 +106,7 @@ export function AdminLogin() {
       console.error(err);
       setError(authClient.formatAuthError(err) || "Failed to verify administrator credentials.");
     } finally {
+      verifyingRef.current = false;
       setLoading(false);
     }
   };

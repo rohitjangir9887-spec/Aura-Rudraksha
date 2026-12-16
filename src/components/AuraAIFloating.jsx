@@ -38,8 +38,6 @@ import { triggerHaptic } from "../lib/haptics";
 import { AuraAIChatOrderModal } from "./AuraAIChatOrderModal";
 import { AuraAIMessageContent } from "./AuraAIMessageContent";
 import { VoiceReader } from "./VoiceReader";
-import { Phone } from "lucide-react";
-import { PanditVoiceCall } from "./PanditVoiceCall";
 import { AuraAIChatHistoryModal } from "./AuraAIChatHistoryModal";
 import { AuraAISavedKundaliModal } from "./AuraAISavedKundaliModal";
 import { FloatingBirthForm, FloatingNumerology } from "./FloatingVedicForms";
@@ -50,9 +48,7 @@ import { AuraSuggestedActionsAccordion } from "./AuraSuggestedActionsAccordion";
 import { AuraActiveKundaliCard } from "./AuraActiveKundaliCard";
 import { AuraProductRecCard } from "./AuraProductRecCard";
 import { PANDIT_ASTROLOGY_QUICK_TOPICS } from "./AuraPanditWorkspacePanel";
-import { floatingStyle } from "../lib/floatingStyle";
-import { FloatingDrawing, requestDrawing } from "./FloatingDrawing";
-import { ChatPresentationSelector, presentationClass, SketchPhotoTool } from "./ChatPresentationTools";
+import { ChatPresentationSelector, presentationClass } from "./ChatPresentationTools";
 import "./AuraAIFloating.css";
 
 
@@ -60,7 +56,6 @@ export function AuraAIFloating() {
   const location = useLocation();
   const [isOpenState, setIsOpenState] = useState(() => auraChatStore.isFloatingOpen());
   const [isFullWindow, setIsFullWindow] = useState(false);
-  const [showVoiceCall, setShowVoiceCall] = useState(false);
   const [isDismissed, setIsDismissed] = useState(() => auraChatStore.isFloatingDismissed());
   const [showUndoToast, setShowUndoToast] = useState(false);
   const [settings, setSettings] = useState({ enabled: true, showFloatingButton: true });
@@ -115,7 +110,6 @@ export function AuraAIFloating() {
   }, []);
 
   const isOpen = isOpenState;
-  useEffect(() => { if (!isOpen) setShowVoiceCall(false); }, [isOpen]);
   const isOpenRef = useRef(isOpenState);
   isOpenRef.current = isOpen;
   
@@ -283,11 +277,13 @@ export function AuraAIFloating() {
   });
   const birthDetailsClearedRef = useRef(false);
   const [birthForm, setBirthForm] = useState({
+    id: "",
     name: "",
     dob: "",
     time: "",
     place: "",
-    concern: "career"
+    concern: "career",
+    relation: "Self"
   });
 
   // Smart Scroll Lock & Jump to Bottom states
@@ -349,19 +345,23 @@ export function AuraAIFloating() {
     try {
       const guestSessionId = auraChatStore.getGuestSessionId();
       const token = await authClient.getToken();
-      const API_BASE = (import.meta.env.VITE_API_BASE || "/api").replace(/\/+$/, "") + "/aura-ai";
+      const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "") + "/aura-ai";
       const res = await fetch(`${API_BASE}/notes`, {
         headers: {
           "X-Guest-Session-ID": guestSessionId,
           ...(token ? { Authorization: `Bearer ${token}` } : {})
         }
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (data.success && Array.isArray(data.notes)) {
         setNotesList(data.notes);
       }
-    } catch (_) {}
-    setLoadingNotes(false);
+    } catch (_) {
+      emitToast("नोट्स लोड नहीं हो सके। कृपया पुनः प्रयास करें।", "warning");
+    } finally {
+      setLoadingNotes(false);
+    }
   }, []);
 
   const handleAddNote = async () => {
@@ -369,8 +369,8 @@ export function AuraAIFloating() {
     try {
       const guestSessionId = auraChatStore.getGuestSessionId();
       const token = await authClient.getToken();
-      const API_BASE = (import.meta.env.VITE_API_BASE || "/api").replace(/\/+$/, "") + "/aura-ai";
-      await fetch(`${API_BASE}/notes`, {
+      const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "") + "/aura-ai";
+      const res = await fetch(`${API_BASE}/notes`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -379,25 +379,34 @@ export function AuraAIFloating() {
         },
         body: JSON.stringify({ value: newNoteText.trim() })
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false) {
+        throw new Error(data.message || `HTTP ${res.status}`);
+      }
       setNewNoteText("");
       fetchNotes();
-    } catch (_) {}
+    } catch (err) {
+      emitToast(err?.message || "नोट सेव नहीं हो सका", "error");
+    }
   };
 
   const handleDeleteNote = async (key) => {
     try {
       const guestSessionId = auraChatStore.getGuestSessionId();
       const token = await authClient.getToken();
-      const API_BASE = (import.meta.env.VITE_API_BASE || "/api").replace(/\/+$/, "") + "/aura-ai";
-      await fetch(`${API_BASE}/notes/${encodeURIComponent(key)}`, {
+      const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/+$/, "") + "/aura-ai";
+      const res = await fetch(`${API_BASE}/notes/${encodeURIComponent(key)}`, {
         method: "DELETE",
         headers: {
           "X-Guest-Session-ID": guestSessionId,
           ...(token ? { Authorization: `Bearer ${token}` } : {})
         }
       });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       fetchNotes();
-    } catch (_) {}
+    } catch (_) {
+      emitToast("नोट हटाया नहीं जा सका", "error");
+    }
   };
 
   // Aura AI Live Status and Stop/Retry State Variables
@@ -412,13 +421,10 @@ export function AuraAIFloating() {
   const turnSeqRef = useRef(0);
   const autoContinuationCountRef = useRef(0);
   const activeAiMsgIdRef = useRef(null);
-  const drawingRequest = useRef(null);
-  const recentVisuals = useRef(new Map());
   const frame = useRef(null);
 
   const stopBackgroundAiExecution = useCallback(() => {
     try {
-      drawingRequest.current?.abort();
       auraAiClient.abortActiveStream();
     } catch (_) {}
     turnSeqRef.current++;
@@ -565,13 +571,6 @@ export function AuraAIFloating() {
   }, [location.pathname, location.search, unlockScreenAndTouch, stopBackgroundAiExecution]);
 
   // Dedicated clean close handler - stops any active background AI stream immediately so UI never hangs
-  const openPanditCall = useCallback(() => {
-    stopBackgroundAiExecution();
-    setMode("panditji");
-    setMessages(auraChatStore.getMessages("panditji"));
-    setShowVoiceCall(true);
-  }, [stopBackgroundAiExecution]);
-
   const handleCloseChat = useCallback((e) => {
     if (e && typeof e.stopPropagation === "function") {
       e.stopPropagation();
@@ -580,7 +579,6 @@ export function AuraAIFloating() {
       e.preventDefault();
     }
     stopBackgroundAiExecution();
-    setShowVoiceCall(false);
     // Explicitly blur textarea and active element so mobile virtual keyboard instantly dismisses
     if (textareaRef.current) {
       try { textareaRef.current.blur(); } catch (_) {}
@@ -712,13 +710,11 @@ export function AuraAIFloating() {
     const unsub = authClient.onAuthStateChanged(async (currentUser) => {
       const syncResult = auraChatStore.syncAuthSession(currentUser, mode);
       if (syncResult?.accountSwitched) {
-        recentVisuals.current.clear();
         auraAiClient.abortActiveStream();
         turnSeqRef.current++;
         if (isMounted) setLoading(false);
       }
       if (isMounted && syncResult?.accountSwitched) {
-        setShowVoiceCall(false);
         if (Array.isArray(syncResult.messages) && syncResult.messages.length > 0) {
           setMessages(syncResult.messages);
         }
@@ -803,7 +799,7 @@ export function AuraAIFloating() {
     const handleBirthDetailsCleared = () => {
       birthDetailsClearedRef.current = true;
       setActiveBirthDetails(null);
-      setBirthForm({ name: "", dob: "", time: "", place: "", concern: "career" });
+      setBirthForm({ id: "", name: "", dob: "", time: "", place: "", concern: "career", relation: "Self" });
       setShowBirthForm(false);
       setShowKundliProfile(false);
       setIsKundliCardCollapsed(false);
@@ -833,7 +829,6 @@ export function AuraAIFloating() {
       }
       setIsDismissed(false);
       setIsOpen(true);
-      if (detail.voiceCall) openPanditCall();
       if (prompt && prompt.trim()) {
         setTimeout(() => {
           if (handleSendRef.current) {
@@ -844,7 +839,6 @@ export function AuraAIFloating() {
     };
 
     const handleTriggerChat = (e) => {
-      if (e.detail?.voiceCall) auraChatStore.consumePendingTrigger();
       runTriggerPayload(e.detail);
     };
     window.addEventListener("aura_ai_trigger_chat", handleTriggerChat);
@@ -870,7 +864,7 @@ export function AuraAIFloating() {
         clearInterval(timerRef.current);
       }
     };
-  }, [mode, setIsOpen, openPanditCall]);
+  }, [mode, setIsOpen]);
 
   // Scroll message area only when window first opens so existing history is visible
   useEffect(() => {
@@ -919,7 +913,6 @@ export function AuraAIFloating() {
 
     // 1. Immediately abort active stream and increment sequence to discard superseded events
     auraAiClient.abortActiveStream();
-    drawingRequest.current?.abort();
     const currentTurnSeq = ++turnSeqRef.current;
     if (timerRef.current) {
       clearInterval(timerRef.current);
@@ -930,9 +923,8 @@ export function AuraAIFloating() {
     isNearBottomRef.current = true;
     setShowJumpToBottom(false);
 
-    const style = floatingStyle(styleOverride, textToSend, customBirthDetails);
-    const isDrawing = ["Sketch", "Diagram", "Image"].includes(style);
-    const isAstroQuery = !isDrawing && (
+    const style = ["Normal Text", "Handwriting"].includes(styleOverride) ? styleOverride : "Auto";
+    const isAstroQuery = (
       mode === "panditji" ||
       /kundli|kundali|horoscope|birth chart|rashi|nakshatra|graha|dasha|mahadasha|antardasha|lagna|astrology|jyotish|dob|janma|milan|gun milan|ashtakoot|mulank|bhagyank|numerology|panchang|muhurat|rahu kaal|chakra|kaal sarp|pitra|kemadruma|sade sati|dhaiya|lal kitab|bhava|महादशा|अंतर्दशा|विंशोत्तरी|दशा|कुंडली|जन्मपत्रिका|राशि|नक्षत्र|लग्न|मांगलिक|साढ़े साती|साढ़े साती|ग्रह|दोष|भविष्य|विवाह योग|करियर योग|भाग्य|किस की महादशा|पंडित|पण्डित|शादी कब|नौकरी कब|विवाह|शनि|राहु|केतु|मंगल|गुरु|सूर्य|चंद्र|पंचांग|मुहूर्त|मिलान|गुण मिलान|मूलांक|भाग्यांक|अंक ज्योतिष|चक्र|कालसर्प|पितृ|केमद्रुम|नेपाली रुद्राक्ष|असली नकली|एक्स रे|प्राण प्रतिष्ठा|धारण विधि/i.test(textToSend || "")
     );
@@ -987,40 +979,6 @@ export function AuraAIFloating() {
     setStatusText(getDynamicThinkingStatus(0, targetMode));
     setElapsedTime(0);
     setLoading(true);
-
-    if (isDrawing) {
-      const controller = new AbortController();
-      drawingRequest.current = controller;
-      setStreamingMsgId(null);
-      setStatusText(style === "Image" ? "इमेज बन रही है…" : style === "Sketch" ? "स्केच बन रहा है…" : "आरेख बन रहा है…");
-      try {
-        const drawing = await requestDrawing(userMsg.text, style, controller.signal);
-        if (currentTurnSeq !== turnSeqRef.current) return;
-        const id = "art_" + Date.now();
-        const { image, ...drawingMeta } = drawing;
-        if (image) {
-          const images = recentVisuals.current;
-          if (images.size >= 6) images.delete(images.keys().next().value);
-          images.set(id, drawing);
-        }
-        setMessages(auraChatStore.appendMessage({
-          id, sender: "ai", text: drawing.title,
-          drawing: drawingMeta, drawingPrompt: userMsg.text, timestamp: new Date().toISOString()
-        }, targetMode));
-      } catch (error) {
-        if (currentTurnSeq !== turnSeqRef.current || controller.signal.aborted) return;
-        setMessages(auraChatStore.appendMessage({
-          id: "art_error_" + Date.now(), sender: "ai", text: error.message,
-          drawingError: true, drawingMode: style,
-          drawingPrompt: error.retryable === false ? null : userMsg.text,
-          timestamp: new Date().toISOString()
-        }, targetMode));
-      } finally {
-        if (drawingRequest.current === controller) drawingRequest.current = null;
-        if (currentTurnSeq === turnSeqRef.current) setLoading(false);
-      }
-      return;
-    }
 
     timerRef.current = setInterval(() => {
       setElapsedTime((prev) => {
@@ -1283,7 +1241,6 @@ export function AuraAIFloating() {
     const prompt = "कृपया पिछले उत्तर को जहाँ से रुका था, वहीं से बिना कोई प्रारंभिक वाक्य या नमस्कार दोहराए आगे जारी रखें और पूरा करें। यदि उत्तर पहले ही पूर्ण हो चुका है, तो कुछ भी दोहराएं नहीं। (Please continue the rest of the answer seamlessly right from where it stopped without repeating any previous text).";
 
     auraAiClient.abortActiveStream();
-    drawingRequest.current?.abort();
     const currentTurnSeq = ++turnSeqRef.current;
     activeAiMsgIdRef.current = targetMsg.id;
     setStreamingMsgId(targetMsg.id);
@@ -1499,11 +1456,13 @@ export function AuraAIFloating() {
     const promptText = `नमस्ते पंडित जी 🙏 मेरा नाम ${cleanName} है।\n• जन्म तिथि: ${birthForm.dob}\n• जन्म समय: ${cleanTime}\n• जन्म स्थान: ${cleanPlace}\n• मुख्य संकल्प / समस्या: ${concernLabels[birthForm.concern] || birthForm.concern}\n\nकृपया एक अनुभवी वैदिक पंडित जी की तरह मेरी संपूर्ण विस्तृत जन्म कुंडली (Full Detailed Kundali) देखकर बताइए:\n1. अभी मेरे जीवन में क्या-क्या परेशानी चल रही है?\n2. यह परेशानी क्यों, कब से और कैसे चल रही है?\n3. यह परेशानी कब ठीक होगी और मेरा भाग्योदय कब होगा?\n4. सभी 9 ग्रहों, 12 भावों व महादशा का पूरा फल तथा सर्वोत्तम सिद्ध नेपाली रुद्राक्ष व लाल किताब उपाय बताइए।`;
 
     const verifiedDetails = {
+      ...(birthForm.id ? { id: birthForm.id } : {}),
       name: cleanName,
       dob: birthForm.dob,
       birthTime: cleanTime,
       birthPlace: cleanPlace,
-      concern: birthForm.concern
+      concern: birthForm.concern,
+      relation: birthForm.relation || "Self"
     };
     birthDetailsClearedRef.current = false;
     const savedDetails = auraChatStore.saveVerifiedBirthDetails(verifiedDetails, { userInitiated: true }) || verifiedDetails;
@@ -1638,7 +1597,6 @@ export function AuraAIFloating() {
 
   return (
     <div className="aura-floating-design">
-      {isOpen && showVoiceCall && <PanditVoiceCall onClose={() => setShowVoiceCall(false)} birthDetails={activeBirthDetails} conversationId={conversationId} />}
       {/* 1. Floating Action Pill - Immediate mount/unmount without exit trap */}
       {!isOpen && !isDismissed && location.pathname === "/" && (
         <div
@@ -1812,10 +1770,6 @@ export function AuraAIFloating() {
                 <div className="aura-brand"><span aria-hidden="true">ॐ</span> Aura AI</div>
                 {/* Common Header Actions: History, Bookmark, Expand, Reset, Close */}
                 <div className="aura-ai-header-actions">
-                  <button type="button" className="aura-ai-call-header" onClick={openPanditCall}
-                    aria-label="पंडितजी से आवाज़ में बात करें" title="पंडितजी को कॉल करें" aria-haspopup="dialog">
-                    <Phone size={15} aria-hidden="true" /> <span>कॉल</span>
-                  </button>
                   <button
                     type="button"
                     onClick={(e) => {
@@ -2003,11 +1957,13 @@ export function AuraAIFloating() {
                     onEdit={() => {
                       if (activeBirthDetails) {
                         setBirthForm({
+                          id: activeBirthDetails.id || "",
                           name: activeBirthDetails.name || "",
                           dob: activeBirthDetails.dob || "",
-                          time: activeBirthDetails.birthTime || "",
-                          place: activeBirthDetails.birthPlace || "",
-                          concern: activeBirthDetails.concern || "career"
+                          time: activeBirthDetails.birthTime || activeBirthDetails.time || "",
+                          place: activeBirthDetails.birthPlace || activeBirthDetails.place || "",
+                          concern: activeBirthDetails.concern || "career",
+                          relation: activeBirthDetails.relation || "Self"
                         });
                       }
                       setShowKundliProfile(false);
@@ -2017,7 +1973,7 @@ export function AuraAIFloating() {
                       birthDetailsClearedRef.current = true;
                       auraChatStore.clearActiveBirthDetails();
                       setActiveBirthDetails(null);
-                      setBirthForm({ name: "", dob: "", time: "", place: "", concern: "career" });
+                      setBirthForm({ id: "", name: "", dob: "", time: "", place: "", concern: "career", relation: "Self" });
                       setShowBirthForm(false);
                       setShowKundliProfile(false);
                       setIsKundliCardCollapsed(false);
@@ -2132,15 +2088,6 @@ export function AuraAIFloating() {
                                       defaultChartStyle={mode === "panditji" ? panditPrefs.chartStyle : "auto"}
                                     />
                                   )}
-                                  {m.drawing?.source === "nim-image" && !recentVisuals.current.has(m.id) && (
-                                    <small>यह चित्र इस सत्र से हट गया है। इसे फिर से बना सकते हैं।</small>
-                                  )}
-                                  {m.sender === "ai" && m.drawing && (m.drawing.source !== "nim-image" || recentVisuals.current.has(m.id)) && <FloatingDrawing drawing={m.drawing.source === "nim-image" ? recentVisuals.current.get(m.id) : m.drawing} onReady={() => {
-                                    const body = bodyScrollRef.current;
-                                    if (body && index === messages.length - 1 && !userHasScrolledUpRef.current) {
-                                      body.scrollTop = body.scrollHeight;
-                                    }
-                                  }} />}
                                 </div>
                                 {m.sender === "ai" && m.text && (
                                   <div className="aura-ai-voice-row">
@@ -2494,10 +2441,7 @@ export function AuraAIFloating() {
 
                             {m.sender === "ai" && (
                               <div className="aura-ai-msg-action-group">
-                                {m.drawing || m.drawingError ? (
-                                  m.drawingPrompt && <button type="button" className="aura-ai-msg-action-btn" disabled={loading}
-                                    onClick={() => handleSend(m.drawingPrompt, null, m.drawing?.mode || m.drawingMode)}>दोबारा बनाएँ</button>
-                                ) : (() => {
+                                {(() => {
                                   const isStreamingThis = streamingMsgId === m.id || (loading && activeAiMsgIdRef.current === m.id);
                                   const isIncomplete = isAuraResponseIncomplete(m.text, mode);
                                   const isWelcomeMsg = Boolean(m.id?.startsWith("init_welcome") || m.id?.startsWith("init_standard_") || m.id?.startsWith("init_panditji_"));
@@ -2562,7 +2506,6 @@ export function AuraAIFloating() {
                           </div>
                         </div>
                       </div>
-                      <div id={`photo-after-${m.id}`} className="aura-photo-slot" />
                     </React.Fragment>
                   );
                 })}
@@ -2601,8 +2544,12 @@ export function AuraAIFloating() {
                   }}
                   className="aura-ai-input-box aura-compose"
                 >
-                  <ChatPresentationSelector value={presentationMode} onChange={setPresentationMode} compact />
-                  <SketchPhotoTool key={mode + conversationId} compact afterId={messages.at(-1)?.id} bodyRef={bodyScrollRef} />
+                  <ChatPresentationSelector
+                    value={presentationMode}
+                    onChange={setPresentationMode}
+                    compact
+                    modes={["Auto", "Normal Text", "Handwriting"]}
+                  />
                   <textarea
                     ref={textareaRef}
                     value={input}
@@ -2834,16 +2781,19 @@ export function AuraAIFloating() {
             birthPlace,
             time: birthTime,
             birthTime,
-            concern
+            concern,
+            relation: prof.relation || "Self"
           };
 
           birthDetailsClearedRef.current = false;
           setBirthForm({
+            id: prof.id || "",
             name: devoteeName,
             dob,
             place: birthPlace,
             time: birthTime,
-            concern
+            concern,
+            relation: prof.relation || "Self"
           });
           setShowBirthForm(false);
           setShowKundliProfile(false);

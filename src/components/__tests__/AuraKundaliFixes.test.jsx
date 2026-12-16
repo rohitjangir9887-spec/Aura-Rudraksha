@@ -177,4 +177,60 @@ describe("Kundli Name Preservation, Deletion & Collapsible Header Fixes", () => 
     expect(auraChatStore.getSavedKundalis()).toEqual([]);
     expect(container.textContent).toContain("कोई सुरक्षित कुंडली प्रोफाइल नहीं है।");
   });
+
+  it("AuraAISavedKundaliModal edits an existing saved Kundali in-place without duplicating entries", async () => {
+    const listAfterAdd = auraChatStore.addSavedKundali({
+      name: "Aarav",
+      dob: "1995-04-10",
+      birthTime: "07:15",
+      birthPlace: "Jaipur",
+      relation: "Self",
+      concern: "career"
+    });
+    expect(listAfterAdd).toHaveLength(1);
+    const savedId = listAfterAdd[0].id;
+    auraChatStore.saveVerifiedBirthDetails({ ...listAfterAdd[0] });
+
+    await act(async () => {
+      root.render(
+        <AuraAISavedKundaliModal
+          isOpen={true}
+          onClose={vi.fn()}
+          onSelectKundali={vi.fn()}
+        />
+      );
+    });
+
+    const editBtn = container.querySelector('button[aria-label="Edit Aarav"]');
+    expect(editBtn).toBeTruthy();
+
+    await act(async () => {
+      editBtn.click();
+    });
+
+    const nameInput = container.querySelector('input[placeholder="उदा. राहुल शर्मा"]');
+    const placeInput = container.querySelector('input[placeholder="उदा. जयपुर, राजस्थान"]');
+    expect(nameInput.value).toBe("Aarav");
+
+    await act(async () => {
+      const nativeSet = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+      nativeSet.call(nameInput, "Aarav Verma");
+      nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+      nativeSet.call(placeInput, "Udaipur, Rajasthan");
+      placeInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    const form = container.querySelector("form");
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+
+    const updatedList = auraChatStore.getSavedKundalis();
+    expect(updatedList).toHaveLength(1);
+    expect(updatedList[0].id).toBe(savedId);
+    expect(updatedList[0].name).toBe("Aarav Verma");
+    expect(updatedList[0].birthPlace).toBe("Udaipur, Rajasthan");
+    expect(auraChatStore.getVerifiedBirthDetails().name).toBe("Aarav Verma");
+    expect(auraChatStore.getVerifiedBirthDetails().birthPlace).toBe("Udaipur, Rajasthan");
+  });
 });

@@ -86,11 +86,11 @@ setInterval(() => {
 export const PRIMARY_NIM_MODEL = "nvidia/llama-3.1-nemotron-70b-instruct";
 export const BACKUP_NIM_MODELS = [
   "nvidia/llama-3.1-nemotron-70b-instruct",
-  "meta/llama-3.3-70b-instruct",
-  "nvidia/nemotron-3-ultra-550b-a55b",
   "nvidia/nemotron-3-super-120b-a12b",
-  "mistralai/mixtral-8x22b-instruct-v0.1",
-  "deepseek-ai/deepseek-r1"
+  "nvidia/nemotron-3-ultra-550b-a55b",
+  "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "mistralai/mistral-large-2-instruct",
+  "deepseek-ai/deepseek-v4-pro-0813"
 ];
 export const WEBSITE_AI_MODELS = [
   {
@@ -115,25 +115,25 @@ export const WEBSITE_AI_MODELS = [
     description: "Fast instruction-following model tuned by NVIDIA for helpful shopping & customer support."
   },
   {
-    id: "meta/llama-3.3-70b-instruct",
-    label: "Meta Llama-3.3-70B-Instruct (NIM)",
+    id: "nvidia/nemotron-3.5-lightning-30b-a3b",
+    label: "NVIDIA Nemotron-3.5 Lightning 30B",
+    provider: "nvidia",
+    badge: "Ultra Fast",
+    description: "Low-latency 30B NVIDIA MoE model optimized for instant customer responses."
+  },
+  {
+    id: "mistralai/mistral-large-2-instruct",
+    label: "Mistral Large 2 Instruct (NIM)",
     provider: "nvidia",
     badge: "Multilingual",
-    description: "Reliable 70B general assistant hosted on NVIDIA NIM."
+    description: "High-accuracy multilingual instruction model hosted on NVIDIA NIM."
   },
   {
-    id: "mistralai/mixtral-8x22b-instruct-v0.1",
-    label: "Mixtral 8x22B Instruct (NIM)",
-    provider: "nvidia",
-    badge: "Fast MoE",
-    description: "Mixture-of-Experts model for low-latency store chat."
-  },
-  {
-    id: "deepseek-ai/deepseek-r1",
-    label: "DeepSeek-R1 Reasoning (NIM)",
+    id: "deepseek-ai/deepseek-v4-pro-0813",
+    label: "DeepSeek-V4 Pro (NIM)",
     provider: "nvidia",
     badge: "Deep Reasoning",
-    description: "Step-by-step reasoning model via NVIDIA NIM."
+    description: "Step-by-step analytical reasoning model via NVIDIA NIM."
   },
   {
     id: "gemini-4-hydrogen",
@@ -163,13 +163,20 @@ export function isGeminiModelName(modelName = "") {
   return /^gemini-/i.test(String(modelName || "").trim());
 }
 
+const RETIRED_NIM_MODEL_ALIASES = {
+  "meta/llama-3.3-70b-instruct": "nvidia/llama-3.1-nemotron-70b-instruct",
+  "mistralai/mixtral-8x22b-instruct-v0.1": "mistralai/mistral-large-2-instruct",
+  "deepseek-ai/deepseek-r1": "deepseek-ai/deepseek-v4-pro-0813"
+};
+
 export function normalizeWebsiteAiModelId(modelName = "") {
   const trimmed = String(modelName || "").trim();
   if (!trimmed) return "";
   if (/^(?:models\/)?(?:gemini-1\.|gemini-2\.0|gemini-2\.5|gemini-3\.5-flash-lite|gemini-pro$|gemini-flash-latest$)/i.test(trimmed)) {
     return "gemini-3.8-flash";
   }
-  return trimmed.replace(/^models\//i, "");
+  const clean = trimmed.replace(/^models\//i, "");
+  return RETIRED_NIM_MODEL_ALIASES[clean.toLowerCase()] || clean;
 }
 
 export async function resolveActiveWebsiteAiModel() {
@@ -311,15 +318,15 @@ export function buildFastNimCandidateList(activeModel = "", maxCandidates = 4) {
   return [...new Set([
     normalizedActive && !isGeminiModelName(normalizedActive) ? normalizedActive : "",
     PRIMARY_NIM_MODEL,
-    "meta/llama-3.3-70b-instruct",
-    "mistralai/mixtral-8x22b-instruct-v0.1",
-    "nvidia/nemotron-3-super-120b-a12b"
+    "nvidia/nemotron-3-super-120b-a12b",
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "mistralai/mistral-large-2-instruct"
   ].filter(m => m && !isGeminiModelName(m)))].slice(0, Math.max(1, maxCandidates));
 }
 
 export async function invokeNimChatWithAbort(client, payload, { timeoutMs = 8500, parentSignal = null } = {}) {
   const modelStr = String(payload?.model || "").toLowerCase();
-  const isHeavyReasoningModel = modelStr.includes("550b") || modelStr.includes("deepseek-r1");
+  const isHeavyReasoningModel = modelStr.includes("550b") || modelStr.includes("253b") || modelStr.includes("deepseek-v4-pro");
   const effectiveTimeoutMs = isHeavyReasoningModel ? Math.min(timeoutMs, 7000) : timeoutMs;
 
   const modelAbort = new AbortController();
@@ -3371,11 +3378,7 @@ ${memoryContextText || "Guest shopper."}`;
       }
     }
 
-    const isPanditVoiceCall = effectiveMode === "panditji" && req.body?.voiceCall === true;
     let effectiveSystemPrompt = systemPrompt;
-    if (isPanditVoiceCall) {
-      effectiveSystemPrompt += "\n\nVOICE CONVERSATION: This is a spoken turn. Use natural, respectful Hindi or the user's language. Answer the current question in two to four short sentences, then ask one useful follow-up if needed. Use verified Kundli data when available. Distinguish botanical facts from spiritual tradition. For example, describe Rudraksha as a seed from a tree, and attribute the story about Shiva’s tears to Hindu tradition. Describe astrological and spiritual benefits as beliefs, and never promise health or life outcomes. For a longer reading, offer to explain one part at a time. The voice format takes precedence over report length and section headings. Avoid tables, emojis, URLs, markdown and repeated greetings.";
-    }
     if (isContinuation) {
       effectiveSystemPrompt += `\n\nCONTINUATION DIRECTIVE (MANDATORY): The user is asking to seamlessly continue the previous response directly from where it stopped.
 - DO NOT start with any greeting (e.g. "Namaste", "🙏", "Pranam", or "Devotee").
@@ -3483,7 +3486,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       const geminiCandidates = buildGeminiCandidateList(preferGeminiStream ? activeWebsiteModel : "", 3);
 
       const shouldUseDeterministicStandard = effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange));
-      const streamMaxTokens = isPanditVoiceCall ? 550 : effectiveMode === "panditji" ? 6144 : 2400;
+      const streamMaxTokens = effectiveMode === "panditji" ? 6144 : 2400;
 
       // Real-time stream filter to strip hidden <think>...</think> / <reasoning>...</reasoning> blocks before emitting visible chunks
       const createVisibleStreamFilter = () => {
@@ -3564,7 +3567,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
           const remainingBudgetMs = (fullStreamedText.trim() ? streamCompletionDeadline : firstTokenDeadline) - Date.now();
           if (clientDisconnected || remainingBudgetMs < 2000) break;
 
-          const isHeavyModel = /550b|deepseek-r1/i.test(modelCandidate);
+          const isHeavyModel = /550b|253b|deepseek-v4-pro/i.test(modelCandidate);
           const candidateFirstTokenTimeout = isHeavyModel ? 7000 : STREAM_FIRST_TOKEN_TIMEOUT_MS;
 
           const modelAbort = new AbortController();
@@ -3919,7 +3922,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       clearInterval(heartbeatTimer);
 
       // Guarantee comprehensive detail in Pandit Ji mode unless user specifically chose Flexible/Balanced conversational mode
-      if (streamSucceeded && !clientDisconnected && !isPanditVoiceCall && effectiveMode === "panditji" && astroIntent.type !== "greeting" && !isBalancedConversationalStyle && precomputedPanditJiReference) {
+      if (streamSucceeded && !clientDisconnected && effectiveMode === "panditji" && astroIntent.type !== "greeting" && !isBalancedConversationalStyle && precomputedPanditJiReference) {
         const cleanedCurrent = cleanServerAiText(stripInternalJsonFromCustomerText(fullStreamedText));
         if (isContinuation) {
           if (cleanedCurrent.length < 180 && continuationReferenceFallback) {
@@ -3999,7 +4002,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       const finalStreamedProducts = extractMentionedCatalogProducts(safeFinalStreamedText, matchedProducts, allStoreProds);
 
       // Background Memory Update
-      if (!isPanditVoiceCall) void extractAndUpdateMemories({
+      void extractAndUpdateMemories({
         userId: effectiveUserId,
         guestSessionId: effectiveGuestSessionId,
         userMessage: message || "",
@@ -4010,7 +4013,6 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       const userMsgObj = {
         id: `msg_${Date.now()}_u`,
         sender: "user",
-        ...(isPanditVoiceCall ? { channel: "voice" } : {}),
         text: message || (birthDetails ? `Kundali request for ${birthDetails.name || 'Devotee'} (${birthDetails.dob})` : ""),
         timestamp: new Date()
       };
@@ -4018,7 +4020,6 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       const aiMsgObj = {
         id: `msg_${Date.now()}_a`,
         sender: "ai",
-        ...(isPanditVoiceCall ? { channel: "voice" } : {}),
         text: safeFinalStreamedText,
         products: finalStreamedProducts,
         coupons: matchedCoupons,
@@ -4027,7 +4028,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       };
 
       if (isDbConnected()) {
-        const saveConversation = AuraAIConversation.findOneAndUpdate(
+        AuraAIConversation.findOneAndUpdate(
           { ...conversationOwner, $or: [{ id: targetConversationId }, { conversationId: targetConversationId }] },
           {
             $setOnInsert: {
@@ -4051,7 +4052,6 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
           },
           { upsert: true }
         ).catch(() => {});
-        if (isPanditVoiceCall) await saveConversation;
       }
 
       if (!clientDisconnected) {
@@ -4088,7 +4088,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
     const NON_STREAM_TIMEOUT_MS = 14000;
     const nonStreamDeadline = Date.now() + 26000;
     const shouldUseDeterministicNonStream = effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange));
-    const nonStreamMaxTokens = isPanditVoiceCall ? 550 : effectiveMode === "panditji" ? 6144 : 2400;
+    const nonStreamMaxTokens = effectiveMode === "panditji" ? 6144 : 2400;
 
     const nonStreamActiveModel = await resolveActiveWebsiteAiModel();
     const preferGeminiNonStream = isGeminiModelName(nonStreamActiveModel);
@@ -4166,7 +4166,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
     }
 
     // Guarantee comprehensive detail in Non-Streaming Pandit Ji mode (unless balanced/flexible style requested)
-    if (generatedSuccessfully && !isPanditVoiceCall && effectiveMode === "panditji" && astroIntent.type !== "greeting" && !isBalancedConversationalStyle && precomputedPanditJiReference) {
+    if (generatedSuccessfully && effectiveMode === "panditji" && astroIntent.type !== "greeting" && !isBalancedConversationalStyle && precomputedPanditJiReference) {
       const cleanedCurrent = cleanServerAiText(stripInternalJsonFromCustomerText(aiResponseText));
       if (isContinuation) {
         if (cleanedCurrent.length < 180 && continuationReferenceFallback) {
@@ -4210,7 +4210,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
     const finalMatchedProducts = extractMentionedCatalogProducts(safeFinalText, matchedProducts, allStoreProds);
 
     // Update Mem0-style long-term user memory in background
-    if (!isPanditVoiceCall) void extractAndUpdateMemories({
+    void extractAndUpdateMemories({
       userId: effectiveUserId,
       guestSessionId: effectiveGuestSessionId,
       userMessage: message || "",
@@ -4221,7 +4221,6 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
     const userMsgObj = {
       id: `msg_${Date.now()}_u`,
       sender: "user",
-      ...(isPanditVoiceCall ? { channel: "voice" } : {}),
       text: message || (birthDetails ? `Kundali request for ${birthDetails.name || 'Devotee'} (${birthDetails.dob})` : ""),
       timestamp: new Date()
     };
@@ -4229,7 +4228,6 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
     const aiMsgObj = {
       id: `msg_${Date.now()}_a`,
       sender: "ai",
-      ...(isPanditVoiceCall ? { channel: "voice" } : {}),
       text: safeFinalText,
       products: finalMatchedProducts,
       coupons: matchedCoupons,
@@ -4787,26 +4785,6 @@ export async function getAuraAIConversations(req, res, next) {
   try {
     const authenticatedUser = req.user || null;
     const clientGuestSessionId = (req.query?.guestSessionId || "").trim();
-
-    if (req.query?.channel === "voice") {
-      res.setHeader("Cache-Control", "private, no-store");
-      if (!authenticatedUser?.authUserId || !isDbConnected()) {
-        return res.json({ success: true, data: [] });
-      }
-      const conversations = await AuraAIConversation.find({
-        userId: authenticatedUser.authUserId,
-        "messages.channel": "voice"
-      }, { conversationId: 1, updatedAt: 1, messages: { $slice: -75 } })
-        .sort({ updatedAt: -1 }).limit(20).lean();
-      const data = conversations.map(conversation => ({
-        id: conversation.conversationId,
-        timestamp: conversation.updatedAt,
-        messages: conversation.messages.filter(message => message.channel === "voice").map(message => ({
-          id: message.id, sender: message.sender, text: message.text, timestamp: message.timestamp, channel: "voice"
-        }))
-      })).filter(conversation => conversation.id && conversation.messages.length);
-      return res.json({ success: true, data });
-    }
 
     let query = {};
     if (authenticatedUser) {

@@ -1,8 +1,8 @@
 import React from "react";
-import { Sparkles, MessageCircle, Phone } from "lucide-react";
+import { Sparkles, MessageCircle } from "lucide-react";
 import { getOptimizedImageUrl, markProxyFailed } from "../../lib/imageUtils";
 
-export function PanditjiHeader({ handleAskInChat, onVoiceCall }) {
+export function PanditjiHeader({ handleAskInChat }) {
   return (
     <div style={{
       display: 'flex',
@@ -181,9 +181,6 @@ export function PanditjiHeader({ handleAskInChat, onVoiceCall }) {
           <MessageCircle size={13} color="#a54d2b" />
           <span>पंडित जी से चैट करें</span>
         </button>
-        {onVoiceCall && <button type="button" onClick={onVoiceCall} className="aura-pandit-voice-entry" aria-haspopup="dialog">
-          <Phone size={14} aria-hidden="true" /> पंडितजी को कॉल करें
-        </button>}
       </div>
     </div>
   );

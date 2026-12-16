@@ -318,17 +318,6 @@ export const auraAiClient = {
   },
 
   // Send chat message to Aura AI (Streaming SSE enabled)
-  async getVoiceHistory(signal) {
-    const token = await authClient.getToken();
-    if (!token) return [];
-    const result = await fetch(`${API_BASE}/conversations?channel=voice`, {
-      headers: { Authorization: `Bearer ${token}` }, signal
-    });
-    if (!result.ok) return [];
-    const payload = await result.json();
-    return Array.isArray(payload.data) ? payload.data : [];
-  },
-
   async sendMessageStream({
     message,
     conversationId,
@@ -343,7 +332,6 @@ export const auraAiClient = {
     isContinuation = false,
     continuationTail = "",
     panditPreferences = null,
-    voiceCall = false,
     signal,
     onChunk,
     onStatus,
@@ -439,7 +427,6 @@ export const auraAiClient = {
           isContinuation: Boolean(isContinuation),
           continuationTail: String(continuationTail || ""),
           panditPreferences: panditPreferences || null,
-          ...(voiceCall ? { voiceCall: true } : {}),
           stream: true
         })
       });
@@ -660,7 +647,6 @@ export const auraAiClient = {
           isContinuation,
           continuationTail,
           panditPreferences,
-          voiceCall,
           signal: thisController.signal
         });
         if (recoveryRes && recoveryRes.text && recoveryRes.text.trim() && !recoveryRes.isStaticFallback) {
@@ -722,7 +708,6 @@ export const auraAiClient = {
     isContinuation = false,
     continuationTail = "",
     panditPreferences = null,
-    voiceCall = false,
     signal
   }) {
     try {
@@ -750,8 +735,7 @@ export const auraAiClient = {
           notesContext,
           isContinuation: Boolean(isContinuation),
           continuationTail: String(continuationTail || ""),
-          panditPreferences: panditPreferences || null,
-          ...(voiceCall ? { voiceCall: true } : {})
+          panditPreferences: panditPreferences || null
         })
       });
 
@@ -833,7 +817,15 @@ export const auraAiClient = {
         },
         body: JSON.stringify(settings)
       });
-      return await res.json();
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) {
+        return {
+          success: false,
+          status: res.status,
+          message: payload?.message || `Failed to save settings (HTTP ${res.status})`
+        };
+      }
+      return payload || { success: true };
     } catch (err) {
       return { success: false, message: err.message };
     }

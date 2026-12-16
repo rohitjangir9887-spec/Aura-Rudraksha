@@ -79,7 +79,25 @@ const auraAIConversationSchema = new mongoose.Schema(
     verifiedBirthDetails: { type: Object, default: null },
     authoritativeKundali: { type: Object, default: null },
     lastMessageText: { type: String, default: "" },
-    lastMessageAt: { type: String, default: () => new Date().toISOString() }
+    lastMessageAt: { type: String, default: () => new Date().toISOString() },
+    lastCallAt: { type: String, default: "" },
+    totalVoiceDurationSec: { type: Number, default: 0 },
+    voiceCalls: {
+      type: [
+        new mongoose.Schema(
+          {
+            callId: { type: String, default: "" },
+            startedAt: { type: String, default: "" },
+            endedAt: { type: String, default: "" },
+            durationSec: { type: Number, default: 0 },
+            voiceEngine: { type: String, default: "" },
+            turnCount: { type: Number, default: 0 }
+          },
+          { _id: false }
+        )
+      ],
+      default: []
+    }
   },
   { timestamps: true }
 );
