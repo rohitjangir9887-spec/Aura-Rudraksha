@@ -28,8 +28,13 @@ app.get("/api/banners", (_req, res) => res.json({ success: true, data: [
 ] }));
 app.get("/api/settings", (_req, res) => res.json({ success: true, data: {} }));
 app.get("/api/health", (_req, res) => res.json({ status: "ok", database: "connected" }));
-app.post("/api/aura-ai/chat", (req, res) => {
-  req.resume();
+app.post("/api/aura-ai/chat", express.json(), (req, res) => {
+  if (req.body?.message?.startsWith("1-14 मुखी रुद्राक्ष की जानकारी")) {
+    return res.json({ success: true, data: {
+      text: "See **[5 Mukhi listing](/product/performance-fixture)** and [Rudraksha reference](https://en.wikipedia.org/wiki/Rudraksha).",
+      products: [product, { id: "unrelated", name: "9 Mukhi Rudraksha", price: 1499 }]
+    } });
+  }
   if (req.query.stream !== "true") {
     return res.json({ success: true, data: { text: "The chat fixture reply is complete." } });
   }

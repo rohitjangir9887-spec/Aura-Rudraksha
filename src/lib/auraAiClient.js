@@ -357,6 +357,28 @@ export const auraAiClient = {
     const wasStopped = () => thisController.signal.aborted || thisSeq !== activeStreamSeq;
     let targetMode = mode;
     let effectiveBirthDetails = birthDetails;
+    let pendingDelta = "";
+    let lastChunkAt = -Infinity;
+    let chunkTimer;
+
+    const flushChunk = () => {
+      clearTimeout(chunkTimer);
+      chunkTimer = undefined;
+      if (!onChunk || wasStopped()) return;
+      const delta = pendingDelta;
+      pendingDelta = "";
+      lastChunkAt = Date.now();
+      onChunk(delta, customerSafeAiText(accumulatedRaw), finalData);
+    };
+
+    const queueChunk = (delta = "") => {
+      if (!onChunk) return;
+      pendingDelta += delta;
+      if (chunkTimer !== undefined) return;
+      const delay = 80 - (Date.now() - lastChunkAt);
+      if (delay <= 0) flushChunk();
+      else chunkTimer = setTimeout(flushChunk, delay);
+    };
 
     const processLine = (line) => {
       if (thisController.signal.aborted || thisSeq !== activeStreamSeq) return;
@@ -375,10 +397,7 @@ export const auraAiClient = {
           const chunkDelta = typeof parsed.delta === "string" ? parsed.delta : String(parsed.delta.content || "");
           accumulatedRaw += chunkDelta;
 
-          const safeAccumulated = customerSafeAiText(accumulatedRaw);
-          if (onChunk && !thisController.signal.aborted && thisSeq === activeStreamSeq) {
-            onChunk(chunkDelta, safeAccumulated, finalData);
-          }
+          if (chunkDelta) queueChunk(chunkDelta);
         } else if (parsed.type === "status" && parsed.message) {
           if (onStatus && !thisController.signal.aborted && thisSeq === activeStreamSeq) {
             onStatus(parsed.message);
@@ -387,9 +406,7 @@ export const auraAiClient = {
           const payload = parsed.data || parsed;
           const parsedMeta = parseAuraAiPayload(payload);
           finalData = { ...(finalData || {}), ...parsedMeta };
-          if (onChunk && !thisController.signal.aborted && thisSeq === activeStreamSeq) {
-            onChunk("", customerSafeAiText(accumulatedRaw), finalData);
-          }
+          queueChunk();
         } else if (parsed.type === "final" && parsed.data) {
           finalData = { ...(finalData || {}), ...parseAuraAiPayload(parsed.data) };
         }
@@ -513,12 +530,14 @@ export const auraAiClient = {
 
         const resultText = customerSafeAiText(finalData?.text || accumulatedRaw);
         if (!resultText.trim()) throw new Error(timedOutIdle ? "Aura AI stream stalled" : "Aura AI returned an empty response");
+        if (!onDone && chunkTimer !== undefined) flushChunk();
 
         const result = {
           text: resultText,
           products: finalData?.products || [],
           coupons: finalData?.coupons || [],
           kundali: finalData?.kundali || null,
+          showKundaliDetails: finalData?.showKundaliDetails,
           showBirthForm: Boolean(finalData?.showBirthForm),
           recommendedProductIds: finalData?.recommendedProductIds || [],
           couponCodes: finalData?.couponCodes || [],
@@ -558,6 +577,7 @@ export const auraAiClient = {
         return result;
       }
     } catch (err) {
+      clearTimeout(chunkTimer);
       if (wasStopped()) {
         return { 
           aborted: true, 
@@ -643,6 +663,7 @@ export const auraAiClient = {
       if (onDone && !wasStopped()) onDone(fallbackResult);
       return fallbackResult;
     } finally {
+      clearTimeout(chunkTimer);
       clearTimeout(streamTimeout);
       thisController.signal.removeEventListener("abort", cancelRequest);
       signal?.removeEventListener("abort", cancel);
@@ -892,6 +913,7 @@ export const auraAiClient = {
       const token = await getAuthToken();
       const res = await fetch(`${API_BASE}/kundali-milan`, {
         method: "POST",
+        signal: AbortSignal.timeout?.(15000),
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {})
@@ -914,6 +936,7 @@ export const auraAiClient = {
       const token = await getAuthToken();
       const res = await fetch(`${API_BASE}/numerology`, {
         method: "POST",
+        signal: AbortSignal.timeout?.(15000),
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {})
@@ -936,7 +959,7 @@ export const auraAiClient = {
       const params = new URLSearchParams();
       if (date) params.set("date", date);
       if (place) params.set("place", place);
-      const res = await fetch(`${API_BASE}/panchang?${params.toString()}`);
+      const res = await fetch(`${API_BASE}/panchang?${params.toString()}`, { signal: AbortSignal.timeout?.(15000) });
       const json = await res.json();
       if (!res.ok || !json.success) {
         return { success: false, message: json.message || "Panchang fetch failed" };

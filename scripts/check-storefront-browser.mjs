@@ -95,6 +95,19 @@ async function checkFloatingAssistant(page) {
   await panel.getByText("Draft question after this reply", { exact: true }).waitFor();
   await panel.getByRole("button", { name: "Close", exact: true }).click();
   await panel.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Open Aura AI Shopping and Vedic Guide" }).click();
+  await panel.getByRole("button", { name: "Stop generation" }).waitFor();
+  await panel.getByRole("button", { name: "Stop generation" }).click();
+
+  await panel.getByRole("button", { name: "Answer style: Auto" }).click();
+  await panel.getByRole("button", { name: "Handwriting", exact: true }).click();
+  await shortcuts.getByRole("button", { name: "Tools", exact: true }).click();
+  await panel.getByRole("button", { name: "Prices", exact: true }).click();
+  const writtenAnswer = panel.locator(".chat-answer-handwriting").filter({ hasText: "Rudraksha reference" });
+  await writtenAnswer.getByRole("link", { name: /5 Mukhi Rudraksha/ }).waitFor();
+  await writtenAnswer.getByRole("link", { name: /Rudraksha reference/ }).waitFor();
+  assert.equal(await panel.getByText("9 Mukhi Rudraksha", { exact: true }).count(), 0);
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
 }
 
 async function checkFullPageAssistant(page) {

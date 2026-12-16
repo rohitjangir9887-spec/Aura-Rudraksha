@@ -1,5 +1,4 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
 import { 
   Sparkles, 
   Phone, 
@@ -7,7 +6,6 @@ import {
   CheckCircle2, 
   ShieldCheck, 
   Tag, 
-  ExternalLink,
   Sun,
   Moon,
   Flame,
@@ -20,12 +18,11 @@ import {
   Check,
   Grid,
   Table as TableIcon,
-  Compass,
-  ArrowUpRight
+  Compass
 } from "lucide-react";
 import { VedicKundaliChart, RASHI_MAP } from "./VedicKundaliChart";
-import { db } from "../lib/db";
-import { getProductPrimaryImage, getOptimizedImageUrl } from "../lib/imageUtils";
+import { auraChatLinkPattern, auraMarkdownLink } from "../../shared/auraChatLinks.js";
+import { AuraChatLinkPreview, AuraLinkPreviewsReady } from "./AuraChatLinkPreview";
 
 /**
  * Universal Aura AI Message Renderer & Kundali Presentation Engine
@@ -132,151 +129,8 @@ function renderInlineKeywords(text) {
   });
 }
 
-// Helper to strip trailing punctuation or quotes from URLs
-function cleanRawUrl(urlStr) {
-  if (!urlStr) return "";
-  let clean = urlStr.trim();
-  clean = clean.replace(/^["'“(]+/, "").replace(/["'”)]+$/, "");
-  clean = clean.replace(/[.,;:!?]+$/, "");
-  return clean;
-}
-
-// Extract internal route path if URL points to our app/product or relative path
-function extractInternalRoute(rawUrl) {
-  if (!rawUrl) return null;
-  const clean = cleanRawUrl(rawUrl);
-  if (!clean) return null;
-
-  // Case 1: Direct relative path starting with /
-  if (clean.startsWith("/")) {
-    return clean;
-  }
-
-  // Case 2: Starts with product/, shop/, categories/, cart/, checkout/, wishlist/, account/, zodiac/, panditji/
-  if (/^(product|shop|categories|cart|checkout|wishlist|account|zodiac|panditji)(\/|\?|$)/i.test(clean)) {
-    return "/" + clean;
-  }
-
-  // Case 3: Full URL or domain string
-  try {
-    let full = clean;
-    if (!full.startsWith("http://") && !full.startsWith("https://")) {
-      full = "https://" + full;
-    }
-    const parsed = new URL(full);
-    const pathname = parsed.pathname || "/";
-    const search = parsed.search || "";
-
-    const isCurrentHost = typeof window !== "undefined" && window.location.hostname === parsed.hostname;
-    const isKnownDomain = 
-      parsed.hostname.includes("aurarudraksha") ||
-      parsed.hostname.includes("run.app") ||
-      parsed.hostname.includes("localhost") ||
-      parsed.hostname.includes("127.0.0.1") ||
-      parsed.hostname.includes("vercel.app");
-
-    const isAppPath = /^\/(product|shop|categories|cart|checkout|wishlist|account|zodiac|panditji)(\/|\?|$)/i.test(pathname);
-
-    if (isCurrentHost || isKnownDomain || isAppPath) {
-      return (pathname + search) || "/";
-    }
-  } catch (_) {}
-
-  return null;
-}
-
-// Resolve a catalog product object from an internal /product/:slugOrId route
-function resolveProductFromRoute(internalRoute, passedProducts = []) {
-  if (!internalRoute || typeof internalRoute !== "string") return null;
-  const match = internalRoute.match(/^\/product\/([^?#]+)/i);
-  if (!match) return null;
-
-  let rawTarget = match[1] || "";
-  try {
-    rawTarget = decodeURIComponent(rawTarget);
-  } catch (_) {}
-  rawTarget = rawTarget.replace(/\/+$/, "").trim();
-  if (!rawTarget) return null;
-
-  const targetLower = rawTarget.toLowerCase();
-  const normKey = (v) => String(v || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
-  const normTarget = normKey(rawTarget);
-
-  const catalogList = [];
-  if (Array.isArray(passedProducts) && passedProducts.length > 0) {
-    catalogList.push(...passedProducts);
-  }
-  try {
-    if (db && typeof db.getProducts === "function") {
-      const storeProds = db.getProducts();
-      if (Array.isArray(storeProds) && storeProds.length > 0) {
-        catalogList.push(...storeProds);
-      }
-    }
-  } catch (_) {}
-
-  const found = catalogList.find((p) => {
-    if (!p) return false;
-    const pSlug = String(p.slug || "").trim().toLowerCase();
-    const pId = String(p.id || p._id || "").trim().toLowerCase();
-    const nameSlug = String(p.name || "").toLowerCase().replace(/[^\w\s-]/g, "").replace(/\s+/g, "-");
-    return (
-      pSlug === targetLower ||
-      pId === targetLower ||
-      nameSlug === targetLower ||
-      (normTarget && (normKey(pSlug) === normTarget || normKey(pId) === normTarget || normKey(nameSlug) === normTarget))
-    );
-  });
-
-  return found || null;
-}
-
-// Inline-safe visual product photo badge/card rendered inside chat links to /product/...
-function InlineProductPhotoLink({ route, product, fallbackLabel, idxKey }) {
-  const rawImg = getProductPrimaryImage(product);
-  const optimizedImg = getOptimizedImageUrl(rawImg, { width: 140, quality: 82 });
-  const title = product.name || fallbackLabel || "Sacred Rudraksha";
-  const priceNum = Number(product.price) || 0;
-  const compareNum = Number(product.comparePrice || product.mrp) || 0;
-
-  return (
-    <Link
-      key={idxKey}
-      to={route}
-      className="aura-ai-chat-product-card"
-      onClick={(e) => {
-        e.stopPropagation();
-        window.dispatchEvent(new CustomEvent("aura-ai-navigate"));
-      }}
-    >
-      <span className="aura-ai-chat-product-thumb-wrap">
-        <img
-          src={optimizedImg}
-          alt={title}
-          className="aura-ai-chat-product-thumb"
-          loading="lazy"
-          onError={(e) => {
-            e.currentTarget.src = "/images/placeholder.svg";
-          }}
-        />
-      </span>
-      <span className="aura-ai-chat-product-meta">
-        <span className="aura-ai-chat-product-title">{title}</span>
-        {priceNum > 0 && (
-          <span className="aura-ai-chat-product-price-row">
-            <span className="aura-ai-chat-product-price">₹{priceNum.toLocaleString("en-IN")}</span>
-            {compareNum > priceNum && (
-              <span className="aura-ai-chat-product-mrp">₹{compareNum.toLocaleString("en-IN")}</span>
-            )}
-          </span>
-        )}
-      </span>
-      <span className="aura-ai-chat-product-cta" aria-hidden="true">
-        <ArrowUpRight size={13} />
-      </span>
-    </Link>
-  );
-}
+const inlineTokens = new RegExp("(\\*\\*[^*]+\\*\\*|`[^`]+`|\\*[^*]+\\*|" + auraChatLinkPattern.source + ")", "gi");
+const standaloneLink = new RegExp("^(?:" + auraChatLinkPattern.source + ")$", "i");
 
 // Tokenize a line of text for inline formatting, links & keyword badges
 export function renderInlineContent(text, products = []) {
@@ -285,108 +139,14 @@ export function renderInlineContent(text, products = []) {
   if (!str) return null;
 
   try {
-    // Split by inline tokens: [link](url), https?://..., domain links, relative or bare /product/... paths, **bold**, `code`, *italic*
-    const tokenRegex = /(\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s<)\]]+|(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}\/[^\s<)\]]*|\/?(?:product|shop|categories|cart|checkout|wishlist|account|zodiac|panditji)\/[a-zA-Z0-9_-]+|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
-    const parts = str.split(tokenRegex);
+    // Match URL tokens independently from Markdown formatting, including links inside bold text.
+    const parts = str.split(inlineTokens);
 
     return parts.map((part, idx) => {
       if (!part) return null;
-
-      // 1. Markdown Link: [label](url)
-      const mdLinkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
-      if (mdLinkMatch) {
-        const label = mdLinkMatch[1];
-        const rawUrl = mdLinkMatch[2];
-        const internalRoute = extractInternalRoute(rawUrl);
-
-        if (internalRoute) {
-          const matchedProd = resolveProductFromRoute(internalRoute, products);
-          if (matchedProd) {
-            return (
-              <InlineProductPhotoLink
-                key={idx}
-                idxKey={idx}
-                route={internalRoute}
-                product={matchedProd}
-                fallbackLabel={label}
-              />
-            );
-          }
-
-          return (
-            <Link
-              key={idx}
-              to={internalRoute}
-              className="aura-ai-inline-link hover:underline font-semibold text-[#8c2b10] inline-flex items-center gap-0.5 cursor-pointer"
-              onClick={() => {
-                window.dispatchEvent(new CustomEvent("aura-ai-navigate"));
-              }}
-            >
-              {label}
-            </Link>
-          );
-        }
-
-        const cleanExtUrl = cleanRawUrl(rawUrl);
-        return (
-          <a
-            key={idx}
-            href={cleanExtUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="aura-ai-inline-link hover:underline font-semibold text-[#8c2b10] inline-flex items-center gap-0.5 cursor-pointer"
-          >
-            {label} <ExternalLink size={10} className="inline ml-0.5" />
-          </a>
-        );
-      }
-
-      // 2. Internal Path / Product Link / Domain URL / Full URL
-      const internalRoute = extractInternalRoute(part);
-      if (internalRoute) {
-        const displayLabel = cleanRawUrl(part);
-        const matchedProd = resolveProductFromRoute(internalRoute, products);
-        if (matchedProd) {
-          return (
-            <InlineProductPhotoLink
-              key={idx}
-              idxKey={idx}
-              route={internalRoute}
-              product={matchedProd}
-              fallbackLabel={displayLabel}
-            />
-          );
-        }
-
-        return (
-          <Link
-            key={idx}
-            to={internalRoute}
-            className="aura-ai-inline-link hover:underline font-semibold text-[#8c2b10] inline-flex items-center gap-0.5 cursor-pointer"
-            onClick={() => {
-              window.dispatchEvent(new CustomEvent("aura-ai-navigate"));
-            }}
-          >
-            {displayLabel}
-          </Link>
-        );
-      }
-
-      // 3. External HTTP / HTTPS / WWW URL
-      if (part.startsWith("http://") || part.startsWith("https://") || part.startsWith("www.")) {
-        const cleanExtUrl = cleanRawUrl(part);
-        const href = cleanExtUrl.startsWith("http") ? cleanExtUrl : `https://${cleanExtUrl}`;
-        return (
-          <a
-            key={idx}
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="aura-ai-inline-link hover:underline font-semibold text-[#8c2b10] inline-flex items-center gap-0.5 cursor-pointer"
-          >
-            {cleanExtUrl} <ExternalLink size={10} className="inline ml-0.5" />
-          </a>
-        );
+      if (standaloneLink.test(part)) {
+        const link = auraMarkdownLink.exec(part);
+        return <AuraChatLinkPreview key={idx} href={link?.[2] || part} label={link?.[1]} products={products} />;
       }
 
       // 4. Bold: **something**
@@ -394,7 +154,7 @@ export function renderInlineContent(text, products = []) {
         const inner = part.slice(2, -2);
         return (
           <strong key={idx} className="aura-ai-strong">
-            {renderInlineKeywords(inner)}
+            {renderInlineContent(inner, products)}
           </strong>
         );
       }
@@ -889,7 +649,7 @@ function isHeadingLine(line) {
   return false;
 }
 
-export function AuraAIMessageContent({ text, content, sender = "ai", className = "", fullKundaliData = null, birthData = null, products = [], defaultChartStyle = "auto" }) {
+export const AuraAIMessageContent = React.memo(function AuraAIMessageContent({ text, content, sender = "ai", className = "", fullKundaliData = null, birthData = null, products = [], defaultChartStyle = "auto", isStreaming = false }) {
   const actualText = text !== undefined && text !== null && text !== "" ? text : content;
 
   // Render glowing thinking badge if AI message text is empty during reasoning phase
@@ -1177,6 +937,7 @@ export function AuraAIMessageContent({ text, content, sender = "ai", className =
   let hasRenderedChart = false;
 
   return (
+    <AuraLinkPreviewsReady.Provider value={!isStreaming}>
     <div className={`aura-ai-msg-text-ai ${className}`}>
       {blocks.map((block, idx) => {
         // Greeting Banner (Rendered as clean normal chat text)
@@ -1339,5 +1100,6 @@ export function AuraAIMessageContent({ text, content, sender = "ai", className =
         );
       })}
     </div>
+    </AuraLinkPreviewsReady.Provider>
   );
-}
+});

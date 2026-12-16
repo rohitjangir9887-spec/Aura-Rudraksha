@@ -162,6 +162,21 @@ describe('auraAiClient', () => {
         assert.equal(recoveryBody.clearBirthDetails, true);
     });
 
+    test('batches a burst of streaming updates while keeping the complete answer', async () => {
+        const chunks = Array.from({ length: 60 }, (_, index) => `Word ${index + 1} `);
+        const events = chunks.map(delta => `data: ${JSON.stringify({ type: 'chunk', delta })}\n\n`).join('');
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(events, {
+            headers: { 'Content-Type': 'text/event-stream' }
+        })));
+        const onChunk = vi.fn();
+        const onDone = vi.fn();
+
+        await auraAiClient.sendMessageStream({ message: 'Explain the result', onChunk, onDone });
+
+        assert.equal(onChunk.mock.calls.length, 1);
+        assert.equal(onDone.mock.calls[0][0].text, chunks.join('').trim());
+    });
+
     test('updateSettings returns success: false on non-OK HTTP responses instead of reporting success', async () => {
         const mockFetch = vi.fn().mockResolvedValue({
             ok: false,

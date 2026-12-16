@@ -75,7 +75,8 @@ export function FloatingShortcuts({
       ["Certificates", ShieldCheck, () => onAsk("Rudraksha lab testing and authenticity certificate details")],
       ["Prices", Sparkles, () => onAsk("1-14 मुखी रुद्राक्ष की जानकारी और कीमत बताओ")]
     ]],
-    ["Workspace", MessageCircle, [["History", History, onHistory], saved, notes]]
+    ["Workspace", MessageCircle, [["History", History, onHistory], saved, notes,
+      ["Human support", HeartHandshake, () => onAsk("Talk to human support")]]]
   ];
   const run = action => {
     setOpen(false);

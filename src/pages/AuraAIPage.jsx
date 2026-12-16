@@ -1,3 +1,4 @@
+import { getAuraChatRecommendationCards } from "../../shared/auraChatLinks.js";
 import { getProductPrimaryImage } from "../lib/imageUtils";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -49,7 +50,7 @@ import { AuraSuggestedActionsAccordion } from "../components/AuraSuggestedAction
 import { AuraActiveKundaliCard } from "../components/AuraActiveKundaliCard";
 import { AuraProductRecCard } from "../components/AuraProductRecCard";
 import { AuraPanditWorkspacePanel, PANDIT_ASTROLOGY_QUICK_TOPICS } from "../components/AuraPanditWorkspacePanel";
-import { AnswerDiagram, ChatPresentationSelector, presentationClass, SketchPhotoTool } from "../components/ChatPresentationTools";
+import { AnswerDiagram, ChatPresentationSelector, useChatPresentation, presentationClass, SketchPhotoTool } from "../components/ChatPresentationTools";
 import { useSeo } from "../hooks/useSeo";
 
 export function AuraAIPage() {
@@ -70,7 +71,7 @@ export function AuraAIPage() {
   // Shared persistent chat history per mode
   const [messages, setMessages] = useState(() => auraChatStore.getMessages(mode));
   const [input, setInput] = useState("");
-  const [presentationMode, setPresentationMode] = useState("Auto");
+  const [presentationMode, setPresentationMode] = useChatPresentation();
   const [loading, setLoading] = useState(false);
   const [conversationId, setConversationId] = useState(() => auraChatStore.getConversationId());
   const [addedItems, setAddedItems] = useState({});
@@ -167,7 +168,7 @@ export function AuraAIPage() {
   const skipNextModeResetRef = useRef(false);
 
   const stopGeneration = useCallback(() => {
-    auraAiClient.abortActiveStream();
+    if (activeAiMsgIdRef.current) auraAiClient.abortActiveStream();
     turnSeqRef.current++;
     activeAiMsgIdRef.current = null;
     autoContinuationCountRef.current = 0;
@@ -586,6 +587,7 @@ export function AuraAIPage() {
           const liveMsg = {
             id: aiMsgId,
             sender: "ai",
+            presentation: presentationMode,
             text: cleanText,
             products: partialData?.products?.length ? partialData.products : (existing?.products || []),
             coupons: partialData?.coupons?.length ? partialData.coupons : (existing?.coupons || []),
@@ -641,11 +643,13 @@ export function AuraAIPage() {
           const aiMsg = {
             id: aiMsgId,
             sender: "ai",
+            presentation: presentationMode,
             text: cleanText,
             products: finalData.products || [],
             coupons: finalData.coupons || [],
             orderInfo: finalData.orderInfo || null,
             requiresHuman: finalData.requiresHuman || false,
+            showKundaliDetails: finalData.showKundaliDetails,
             quickReplies: finalData.quickReplies || [],
             kundali: finalData.kundali || null,
             timestamp: new Date().toISOString()
@@ -697,6 +701,7 @@ export function AuraAIPage() {
         const updatedMsg = {
           id: aiMsgId,
           sender: "ai",
+          presentation: presentationMode,
           text: finalMsgText,
           requiresHuman: true,
           timestamp: existing?.timestamp || new Date().toISOString()
@@ -1498,6 +1503,10 @@ export function AuraAIPage() {
                   : null;
                 const showDateDivider = index === 0 || (prevDateGroup !== null && currentDateGroup !== prevDateGroup);
                 const timeString = formatMessageTime(m.timestamp);
+                  const isStreaming = streamingMsgId === m.id;
+                  const recommendationCards = m.sender === "ai" && !isStreaming
+                    ? getAuraChatRecommendationCards(m, window.location.host)
+                    : [];
 
                 return (
                   <React.Fragment key={m.id || index}>
@@ -1532,7 +1541,7 @@ export function AuraAIPage() {
                           }
                           return (
                             <>
-                              <div className={`aura-ai-page-text ${m.sender === "ai" ? `${presentationClass(presentationMode)} ${streamingMsgId === m.id ? "is-writing" : ""}` : ""}`}>
+                              <div className={`aura-ai-page-text ${m.sender === "ai" ? `${presentationClass(m.presentation ?? presentationMode)} ${streamingMsgId === m.id ? "is-writing" : ""}` : ""}`}>
                                 {!m.text && m.sender === "ai" ? (
                                   <div className="aura-ai-inline-thinking">
                                     <Sparkles size={14} className="text-[#C69A45]" />
@@ -1540,15 +1549,16 @@ export function AuraAIPage() {
                                   </div>
                                 ) : (
                                   <AuraAIMessageContent 
-                                    text={customerSafeAiText(stripAuraKeywords(m.text))} 
+                                    text={m.sender === "user" ? m.text : stripAuraKeywords(m.text)}
                                     sender={m.sender} 
-                                    fullKundaliData={m.kundali}
-                                    birthData={m.kundali?.verifiedBirthData}
+                                    fullKundaliData={m.showKundaliDetails === false || isStreaming ? null : m.kundali}
+                                    birthData={m.showKundaliDetails === false || isStreaming ? null : m.kundali?.verifiedBirthData}
                                     products={m.products}
+                                    isStreaming={isStreaming}
                                     defaultChartStyle={mode === "panditji" ? panditPrefs.chartStyle : "auto"}
                                   />
                                 )}
-                                {m.sender === "ai" && presentationMode === "Diagram" && <AnswerDiagram text={m.text} />}
+                                {m.sender === "ai" && (m.presentation ?? presentationMode) === "Diagram" && !isStreaming && <AnswerDiagram text={m.text} />}
                               </div>
                               {m.sender === "ai" && m.text && (
                                 <div className="aura-ai-voice-row">
@@ -1577,14 +1587,14 @@ export function AuraAIPage() {
                         })()}
 
                         {/* Product Recommendation Cards (Part 3 F) */}
-                        {m.products && m.products.length > 0 && (
+                        {recommendationCards.length > 0 && (
                           <div className="aura-ai-inline-prods">
                             <div className="aura-ai-inline-title">
                               <Sparkles size={14} /> 
                               <span>सिद्ध रुद्राक्ष व उत्पाद (Lab Certified & Energized)</span>
                             </div>
                             <div className="aura-ai-prods-grid">
-                              {m.products.filter(p => p && typeof p === "object").slice(0, 6).map((p, pIdx) => {
+                              {recommendationCards.map((p, pIdx) => {
                                 const pId = p.id || p._id || p.slug || `prod-${pIdx}`;
                                 return (
                                   <AuraProductRecCard
@@ -1653,13 +1663,12 @@ export function AuraAIPage() {
                         )}
 
                         {/* Human Support Escalation */}
-                        {m.requiresHuman && (
+                        {m.requiresHuman && !isStreaming && index === messages.length - 1 && (
                           <div className="aura-ai-page-support-card">
                             <div className="support-header">
                               <PhoneCall size={15} />
                               <div>
-                                <strong>Connect with Human Rudraksha Consultant</strong>
-                                <p>Our Vedic experts are available to guide you personally.</p>
+                                <strong>Personal support</strong>
                               </div>
                             </div>
                             <div className="support-actions">
@@ -2085,6 +2094,7 @@ export function AuraAIPage() {
         onClose={() => setShowVedicToolsModal(false)}
         initialTab={vedicToolsTab}
         defaultBirthDetails={activeBirthDetails}
+        presentationMode={presentationMode}
         onAskPanditJi={(promptText) => {
           skipNextModeResetRef.current = true;
           setMode("panditji");

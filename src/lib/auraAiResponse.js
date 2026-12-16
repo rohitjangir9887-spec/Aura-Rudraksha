@@ -338,6 +338,7 @@ export function parseAuraAiPayload(raw) {
     recommendedProductIds: Array.isArray(raw.recommendedProductIds) ? raw.recommendedProductIds : [],
     couponCodes: Array.isArray(raw.couponCodes) ? raw.couponCodes : [],
     requiresHuman: Boolean(raw.requiresHuman),
+    showKundaliDetails: raw.showKundaliDetails,
     quickReplies,
     orderInfo: raw.orderInfo || null,
     conversationId: raw.conversationId,

@@ -5,6 +5,28 @@ import rough from "roughjs";
 
 export const CHAT_PRESENTATION_MODES = ["Auto", "Normal Text", "Handwriting", "Sketch", "Diagram"];
 
+const presentationKey = "aura-ai-answer-style";
+
+export function useChatPresentation() {
+  const [style, setStyle] = useState(() => {
+    try {
+      const saved = localStorage.getItem(presentationKey);
+      if (CHAT_PRESENTATION_MODES.includes(saved)) return saved;
+    } catch {}
+    return "Auto";
+  });
+  useEffect(() => {
+    const sync = event => setStyle(event.detail);
+    window.addEventListener(presentationKey, sync);
+    return () => window.removeEventListener(presentationKey, sync);
+  }, []);
+  const select = nextStyle => {
+    try { localStorage.setItem(presentationKey, nextStyle); } catch {}
+    window.dispatchEvent(new CustomEvent(presentationKey, { detail: nextStyle }));
+  };
+  return [style, select];
+}
+
 export function ChatPresentationSelector({ value, onChange, compact = false, modes = null }) {
   const activeModes = Array.isArray(modes) && modes.length > 0 ? modes : CHAT_PRESENTATION_MODES;
   if (compact) return <StylePicker value={value} onChange={onChange} modes={Array.isArray(modes) && modes.length > 0 ? modes : [...CHAT_PRESENTATION_MODES, "Image"]} />;

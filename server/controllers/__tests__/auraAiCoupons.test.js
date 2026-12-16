@@ -92,4 +92,16 @@ describe("Aura AI Coupon & Catalog Integrity", () => {
     expect(enriched[0].slug).toBe("5-mukhi-nepali-rudraksha");
     expect(enriched[1].slug).toBe("7-mukhi-mahalakshmi-rudraksha");
   });
+
+  it("shows only the mentioned bead and ignores an unmentioned candidate or bracelet", () => {
+    const catalog = [sampleCatalog[1], { id: "bracelet", name: "5 Mukhi Bracelet" }, sampleCatalog[0]];
+    expect(extractMentionedCatalogProducts("आपके लिए **५ मुखी** रुद्राक्ष की धारण विधि।", catalog, catalog)
+      .map(product => product.slug)).toEqual([sampleCatalog[0].slug]);
+    expect(extractMentionedCatalogProducts("प्रणाम! आज किस विषय पर बात करें?", catalog, catalog)).toEqual([]);
+  });
+
+  it("does not interpret external product URLs as the store’s products", () => {
+    const url = `https://example.org/product/${sampleCatalog[0].slug}`;
+    expect(extractMentionedCatalogProducts(url, [], sampleCatalog)).toEqual([]);
+  });
 });

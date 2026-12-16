@@ -97,7 +97,7 @@ function NumberGrid({ result, hasName }) {
   );
 }
 
-export function FloatingNumerology({ birth, onClose, onAsk }) {
+export function FloatingNumerology({ birth, onClose, onAsk, presentationMode }) {
   const [name, setName] = useState(birth?.name || "");
   const [dob, setDob] = useState(birth?.dob || "");
   const [result, setResult] = useState(null);
@@ -125,7 +125,7 @@ export function FloatingNumerology({ birth, onClose, onAsk }) {
         <button type="submit" disabled={busy}><ChartColumn size={16} />{busy ? "गणना जारी है…" : "Analyze"}</button>
       </form>
       {result && (
-        <div className="floating-vedic-reading">
+        <div className={`floating-vedic-reading ${presentationMode === "Handwriting" ? "chat-tool-handwriting" : ""}`}>
           <p><strong>{result.mulankProfile?.planet} · {result.bhagyankProfile?.planet}</strong></p>
           <p>{result.mulankProfile?.traits} {result.mulankProfile?.bestCareers}</p>
           <p>शुभ रंग · {result.luckyColors}<br />शुभ दिन · {result.luckyDays}<br />शुभ अंक · {result.luckyNumbers}</p>

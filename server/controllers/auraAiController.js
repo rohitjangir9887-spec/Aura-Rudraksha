@@ -1,3 +1,4 @@
+import { selectAuraChatProducts } from "../../shared/auraChatLinks.js";
 import crypto from "crypto";
 import OpenAI from "openai";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
@@ -1764,54 +1765,10 @@ export function sanitizeFakeCouponsInResponse(text = "", activeCoupons = []) {
   return result;
 }
 
-export function extractMentionedCatalogProducts(text = "", existingMatched = [], allStoreProds = []) {
-  const result = [];
-  const seenIds = new Set();
-
-  for (const prod of (existingMatched || [])) {
-    if (!prod) continue;
-    const pId = String(prod.id || prod._id || prod.slug || "");
-    if (!pId || seenIds.has(pId)) continue;
-    seenIds.add(pId);
-    result.push(prod);
-  }
-
-  if (!text || !Array.isArray(allStoreProds) || allStoreProds.length === 0) {
-    return result.slice(0, 6);
-  }
-
-  const normalizeKey = (val) => String(val || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
-  const linkRegex = /\/product\/([^)\s"'<>#?]+)/gi;
-  let m;
-  while ((m = linkRegex.exec(text)) !== null) {
-    let rawSlug = m[1] || "";
-    try {
-      rawSlug = decodeURIComponent(rawSlug);
-    } catch (_) {}
-    const cleanTarget = rawSlug.trim().toLowerCase();
-    const normTarget = normalizeKey(rawSlug);
-    if (!cleanTarget) continue;
-
-    const found = allStoreProds.find(p => {
-      if (!p) return false;
-      const pId = String(p.id || p._id || "").trim().toLowerCase();
-      const pSlug = String(p.slug || "").trim().toLowerCase();
-      const nameSlug = String(p.name || "").toLowerCase().replace(/[^\w\s-]/g, "").replace(/\s+/g, "-");
-      return pSlug === cleanTarget || pId === cleanTarget || nameSlug === cleanTarget ||
-        (normTarget && (normalizeKey(pSlug) === normTarget || normalizeKey(pId) === normTarget || normalizeKey(nameSlug) === normTarget));
-    });
-
-    if (found) {
-      const formatted = formatProductForResponse(found);
-      if (formatted && !seenIds.has(formatted.id)) {
-        seenIds.add(formatted.id);
-        result.push(formatted);
-      }
-    }
-    if (result.length >= 6) break;
-  }
-
-  return result.slice(0, 6);
+export function extractMentionedCatalogProducts(text = "", existingMatched = [], allStoreProds = [], limit = 3) {
+  const catalog = [...allStoreProds, ...existingMatched];
+  return selectAuraChatProducts(text, [...existingMatched, ...allStoreProds], catalog, limit)
+    .map(formatProductForResponse);
 }
 
 function buildActiveCouponsFooter(activeCoupons = []) {
@@ -2350,7 +2307,7 @@ export function generateSmartCustomerFallbackResponse(message = "", matchedProdu
 
   // 12. General Products Match fallback
   if (matchedProducts.length > 0) {
-    return `🙏 **हर हर महादेव! आपके प्रश्न "${cleanUserMsg || 'Store Catalog'}" के अनुसार प्रामाणिक चयन:**\n\n${matchedProducts.slice(0, 6).map(p => `• **[${p.name}](/product/${p.slug || p.id})** — **₹${Number(p.price).toLocaleString("en-IN")}**\n  *(100% शुद्ध नेपाली • वैदिक अभिमंत्रित • लैब सर्टिफाइड)*`).join("\n\n")}${couponFooter}\n\n👇 आप नीचे कार्ड में **'खरीदें (Buy)'** दबाकर तुरंत ऑर्डर कर सकते हैं।\n\n[AURA_KEYWORDS]: सिद्ध उत्पाद | 1 से 14 मुखी | स्टोर चयन | प्रामाणिक ऑरा रुद्राक्ष`;
+    return `🙏 **हर हर महादेव! आपके प्रश्न "${cleanUserMsg || 'Store Catalog'}" के अनुसार प्रामाणिक चयन:**\n\n${matchedProducts.slice(0, 6).map(p => `• **[${p.name}](/product/${p.slug || p.id})** — **₹${Number(p.price).toLocaleString("en-IN")}**\n  *(100% शुद्ध नेपाली • वैदिक अभिमंत्रित • लैब सर्टिफाइड)*`).join("\n\n")}${couponFooter}\n\n👇 प्रीव्यू खोलकर उपलब्धता देखें और ऑर्डर करें।\n\n[AURA_KEYWORDS]: सिद्ध उत्पाद | 1 से 14 मुखी | स्टोर चयन | प्रामाणिक ऑरा रुद्राक्ष`;
   }
 
   // 13. Greeting & Default comprehensive helpful reply
@@ -2905,24 +2862,7 @@ export async function chatAuraAI(req, res, next) {
         }
       }
 
-      // If fewer than 3 products found, add other matching certified store items for these 1-3 beads
-      if (kundaliRecommendedProducts.length < 3) {
-        for (const rec of recs) {
-          const mukhiNum = rec?.mukhiNumber || parseInt(rec?.mukhi, 10);
-          if (!mukhiNum) continue;
-          const additionalMatches = allStoreProds.filter(p => {
-            const pId = String(p.id || p._id || "");
-            if (kundaliRecommendedProducts.some(kp => kp.id === pId)) return false;
-            return isExactMukhiProduct(p, mukhiNum);
-          });
-          for (const m of additionalMatches) {
-            if (kundaliRecommendedProducts.length >= 3) break;
-            kundaliRecommendedProducts.push(formatProductForResponse(m));
-          }
-        }
-      }
-
-      matchedProducts = kundaliRecommendedProducts.slice(0, 4);
+      matchedProducts = kundaliRecommendedProducts;
     } else if (precomputedCalc?.handled && Array.isArray(precomputedCalc.matchedProducts) && precomputedCalc.matchedProducts.length > 0) {
       matchedProducts = precomputedCalc.matchedProducts.slice(0, 6);
     } else {
@@ -3130,7 +3070,7 @@ LINK FORMAT RULES:
        String(m.text || m.content || "").includes("नवग्रहों का एक-एक करके") ||
        String(m.text || m.content || "").includes("अवकहड़ा चक्र"))
     );
-    const isExplicitRepeatFullReport = /(wapas\s*puri|dobara\s*puri|fir\s*se\s*puri|poori\s*kundali|full\s*kundali|sampurna\s*kundali|sab\s*kuch\s*batao|diteld\s*me|detail\s*me|पूरी\s*कुंडली|संपूर्ण\s*कुंडली|विस्तार\s*से\s*बताएं|सब\s*कुछ\s*बताओ)/i.test(message || "");
+    const isExplicitRepeatFullReport = /(wapas\s*puri|dobara\s*puri|fir\s*se\s*puri|poori\s*kundali|full\s*kundali|sampurna\s*kundali|sab\s*kuch\s*batao|पूरी\s*कुंडली|संपूर्ण\s*कुंडली|सब\s*कुछ\s*बताओ)/i.test(message || "");
     const isTopicOrFollowUpQuery = !hasNewBirthDetails && !isExplicitRepeatFullReport && (
       (hasPriorFullKundaliInHistory && astroIntent.type !== "greeting") ||
       (astroIntent.type !== "greeting" && astroIntent.type !== "full_kundali")
@@ -3147,13 +3087,39 @@ LINK FORMAT RULES:
     const priorAssistantText = String(priorAiMsg?.text || priorAiMsg?.content || "");
     const effectiveContinuationTail = String(continuationTail || priorAssistantText.slice(-400) || "").trim();
 
-    const precomputedPanditJiReference = effectiveMode === "panditji"
+    const chart = calculatedKundaliData?.astronomicalKundali;
+    const primaryBead = chart?.rudrakshaRecommendations?.[0];
+    const asksForPersonalBead = Boolean(primaryBead && !isContinuation && !isExplicitRepeatFullReport &&
+      /rudraksh|mukhi|रुद्राक्ष|मुखी/i.test(message || "") &&
+      /which|which one|kauns[ae]|kouns[ae]|kons[ae]|मेरे लिए|मेरी कुंडली|मेरी जन्म|कौन[- ]?सा|कौन[- ]?से|मुख्य|primary/i.test(message || "") &&
+      !/(compare|comparison|तुलना|difference|price|कीमत|buy|order|खरीद|numerology|मूलांक|भाग्यांक|नामांक|गुण मिलान|पंचांग)/i.test(message || ""));
+    const primaryBeadAnswer = asksForPersonalBead ? [
+      `### आपका मुख्य रुद्राक्ष · ${primaryBead.mukhi}`,
+      `आपकी दर्ज जन्म जानकारी से गणना में **${chart.lagna.rashiHindi} लग्न** और **${chart.chandraRashi.rashiHindi} चंद्र राशि** आती है। मुख्य रुद्राक्ष लग्न के आधार पर तय होता है।`,
+      primaryBead.reason || primaryBead.significance,
+      `**परंपरागत धारण विधि**\n• देवता: ${primaryBead.deity}\n• बीज मंत्र: ${primaryBead.beejMantra}\n• धारण का दिन: ${primaryBead.wearingDay}`,
+      "ये वैदिक परंपरा के अनुसार आध्यात्मिक सुझाव हैं। एक ही जन्म विवरण पर मुख्य रुद्राक्ष वही रहता है।"
+    ].filter(Boolean).join("\n\n") : "";
+    const requiresHuman = /(?:human\s+(?:support|agent|consultant)|talk\s+to\s+(?:a\s+)?(?:human|consultant)|customer\s+(?:care|support)|(?:call|contact)\s+(?:support|number)|whatsapp\s+(?:support|number)|कस्टमर केयर|सपोर्ट नंबर|(?:इंसान|विशेषज्ञ|पंडित जी) से (?:सीधे )?बात)/i.test(message || "");
+
+    const precomputedPanditJiReference = primaryBeadAnswer || (effectiveMode === "panditji"
       ? (calculatedKundaliData
           ? (isTopicOrFollowUpQuery
               ? (generateKundaliTopicDiagnosis(calculatedKundaliData, astroIntent, message) || calculatedKundaliData.astronomicalKundali?.panditJiDiagnosis?.fullPanditJiReportMarkdown || "")
               : (calculatedKundaliData.astronomicalKundali?.panditJiDiagnosis?.fullPanditJiReportMarkdown || ""))
           : generateNonKundaliPanditJiGuidance(message, allStoreProds))
-      : "";
+      : "");
+
+    const showKundaliDetails = Boolean(calculatedKundaliData && !primaryBeadAnswer && !isContinuation &&
+      (!isTopicOrFollowUpQuery || /(?:chart|graph|चक्र|ग्रह स्थिति|भाव तालिका)/i.test(message || "")));
+    const avoidRepeatedRecommendations = Boolean(chart && !hasNewBirthDetails &&
+      !/(?:buy|shop|purchase|price|order|खरीद|कीमत|दिखाओ|कहाँ मिले)/i.test(message || ""));
+    const priorProductIds = new Set(avoidRepeatedRecommendations
+      ? (Array.isArray(history) ? history : []).filter(m => m?.sender === "ai" && Array.isArray(m.products))
+        .flatMap(m => m.products.filter(Boolean).map(product => String(product.id || product._id)))
+      : []);
+    const productsInReply = (text) => intent === "GREETING" ? [] : extractMentionedCatalogProducts(text, matchedProducts, primaryBeadAnswer ? [] : allStoreProds, mukhiRange ? 6 : 3)
+      .filter(product => !priorProductIds.has(product.id));
 
     const continuationReferenceFallback = (isContinuation && precomputedPanditJiReference)
       ? extractRemainingContinuationSection(precomputedPanditJiReference, effectiveContinuationTail, priorAssistantText)
@@ -3457,7 +3423,6 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       // Send initial meta packet
       res.write(`data: ${JSON.stringify({
         type: "meta",
-        products: matchedProducts,
         coupons: matchedCoupons,
         kundali: calculatedKundaliData,
         showBirthForm: shouldPromptBirthForm,
@@ -3495,7 +3460,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       const nimCandidates = buildFastNimCandidateList(!preferGeminiStream ? activeWebsiteModel : "", 4);
       const geminiCandidates = buildGeminiCandidateList(preferGeminiStream ? activeWebsiteModel : "", 3);
 
-      const shouldUseDeterministicStandard = effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange));
+      const usePreparedAnswer = Boolean(primaryBeadAnswer) || (effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange)));
       const streamMaxTokens = effectiveMode === "panditji" ? 6144 : 2400;
 
       // Real-time stream filter to strip hidden <think>...</think> / <reasoning>...</reasoning> blocks before emitting visible chunks
@@ -3571,7 +3536,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       };
 
       const tryNvidiaStream = async (overrideMessages = null, { appendToExisting = false } = {}) => {
-        if (!nvidiaClient || clientDisconnected || shouldUseDeterministicStandard) return false;
+        if (!nvidiaClient || clientDisconnected || usePreparedAnswer) return false;
         const messagesToUse = overrideMessages || prunedNimMessages;
         for (const modelCandidate of nimCandidates) {
           const remainingBudgetMs = (fullStreamedText.trim() ? streamCompletionDeadline : firstTokenDeadline) - Date.now();
@@ -3710,7 +3675,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       };
 
       const tryGeminiStream = async (overrideMessages = null, overrideSysPrompt = "", { appendToExisting = false } = {}) => {
-        if (clientDisconnected || shouldUseDeterministicStandard) return false;
+        if (clientDisconnected || usePreparedAnswer) return false;
         const deadline = fullStreamedText.trim() ? streamCompletionDeadline : firstTokenDeadline;
         if (deadline - Date.now() < 2000) return false;
         await resolveGeminiKey();
@@ -4022,7 +3987,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
         cleanServerAiText(stripInternalJsonFromCustomerText(fullStreamedText)),
         activeCoupons
       );
-      const finalStreamedProducts = extractMentionedCatalogProducts(safeFinalStreamedText, matchedProducts, allStoreProds);
+      const finalStreamedProducts = productsInReply(safeFinalStreamedText);
 
       // Background Memory Update
       void extractAndUpdateMemories({
@@ -4050,8 +4015,9 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
         timestamp: new Date()
       };
 
+      let conversationSave;
       if (isDbConnected()) {
-        AuraAIConversation.findOneAndUpdate(
+        conversationSave = AuraAIConversation.findOneAndUpdate(
           { ...conversationOwner, $or: [{ id: targetConversationId }, { conversationId: targetConversationId }] },
           {
             $setOnInsert: {
@@ -4073,7 +4039,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
               ...(calculatedKundaliData ? { authoritativeKundali: calculatedKundaliData } : {})
             }
           },
-          { upsert: true }
+          { upsert: true, maxTimeMS: 1500 }
         ).catch(() => {});
       }
 
@@ -4083,6 +4049,8 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
           data: {
             text: safeFinalStreamedText,
             products: finalStreamedProducts,
+            requiresHuman,
+            showKundaliDetails,
             coupons: matchedCoupons,
             kundali: calculatedKundaliData,
             showBirthForm: shouldPromptBirthForm,
@@ -4093,7 +4061,15 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
           }
         })}\n\n`);
         res.write("data: [DONE]\n\n");
-        return res.end();
+        res.flush?.();
+        if (conversationSave) {
+          let saveTimer;
+          await Promise.race([
+            conversationSave,
+            new Promise(resolve => { saveTimer = setTimeout(resolve, 1200); })
+          ]).finally(() => clearTimeout(saveTimer));
+        }
+        if (!res.destroyed) return res.end();
       }
       return;
     }
@@ -4110,7 +4086,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
     const nonStreamNvidiaClient = getNvidiaClient();
     const NON_STREAM_TIMEOUT_MS = 14000;
     const nonStreamDeadline = Date.now() + 26000;
-    const shouldUseDeterministicNonStream = effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange));
+    const shouldUseDeterministicNonStream = Boolean(primaryBeadAnswer) || (effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange)));
     const nonStreamMaxTokens = effectiveMode === "panditji" ? 6144 : 2400;
 
     const nonStreamActiveModel = await resolveActiveWebsiteAiModel();
@@ -4230,7 +4206,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       cleanServerAiText(stripInternalJsonFromCustomerText(aiResponseText)),
       activeCoupons
     );
-    const finalMatchedProducts = extractMentionedCatalogProducts(safeFinalText, matchedProducts, allStoreProds);
+    const finalMatchedProducts = productsInReply(safeFinalText);
 
     // Update Mem0-style long-term user memory in background
     void extractAndUpdateMemories({
@@ -4294,6 +4270,8 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       data: {
         text: safeFinalText,
         products: finalMatchedProducts,
+        requiresHuman,
+        showKundaliDetails,
         coupons: matchedCoupons,
         kundali: calculatedKundaliData,
         showBirthForm: shouldPromptBirthForm,

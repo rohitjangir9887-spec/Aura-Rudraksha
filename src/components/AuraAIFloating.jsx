@@ -1,3 +1,4 @@
+import { getAuraChatRecommendationCards } from "../../shared/auraChatLinks.js";
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { 
@@ -48,7 +49,7 @@ import { AuraSuggestedActionsAccordion } from "./AuraSuggestedActionsAccordion";
 import { AuraActiveKundaliCard } from "./AuraActiveKundaliCard";
 import { AuraProductRecCard } from "./AuraProductRecCard";
 import { PANDIT_ASTROLOGY_QUICK_TOPICS } from "./AuraPanditWorkspacePanel";
-import { ChatPresentationSelector, presentationClass } from "./ChatPresentationTools";
+import { ChatPresentationSelector, useChatPresentation, presentationClass } from "./ChatPresentationTools";
 import "./AuraAIFloating.css";
 
 
@@ -111,7 +112,7 @@ export function AuraAIFloating() {
   // Shared persistent chat history
   const [messages, setMessages] = useState(() => auraChatStore.getMessages(mode));
   const [input, setInput] = useState("");
-  const [presentationMode, setPresentationMode] = useState("Auto");
+  const [presentationMode, setPresentationMode] = useChatPresentation();
   const [loading, setLoading] = useState(false);
 
   // Universal Touch & Screen Unlocker: Guarantees main UI and product clicks work 100% with zero touch lock
@@ -134,17 +135,7 @@ export function AuraAIFloating() {
   }, []);
 
   // Keep pill state in sync with assistant thinking & answer ready states
-  useEffect(() => {
-    if (loading) {
-      setPillState("thinking");
-    } else if (pillState === "thinking") {
-      setPillState("ready");
-      const readyTimer = setTimeout(() => {
-        setPillState("default");
-      }, 3000);
-      return () => clearTimeout(readyTimer);
-    }
-  }, [loading, pillState]);
+
 
   // Cleanly unlock screen styles whenever chat closes or mode changes
   useEffect(() => {
@@ -156,7 +147,6 @@ export function AuraAIFloating() {
   // Listen for link navigation events from AI messages to close drawer smoothly & unlock touch
   useEffect(() => {
     const handleNavigate = () => {
-      stopBackgroundAiExecution();
       setIsOpen(false);
       setIsFullWindow(false);
       setShowChatHistoryModal(false);
@@ -390,6 +380,15 @@ export function AuraAIFloating() {
   const [activePassCount, setActivePassCount] = useState(0);
   const [streamingMsgId, setStreamingMsgId] = useState(null);
   const isGenerating = loading || Boolean(streamingMsgId);
+  useEffect(() => {
+    if (isGenerating) {
+      setPillState("thinking");
+      return;
+    }
+    setPillState(previous => previous === "thinking" ? "ready" : previous);
+    const timer = setTimeout(() => setPillState("default"), 3000);
+    return () => clearTimeout(timer);
+  }, [isGenerating]);
   const timerRef = useRef(null);
   const continuationTimerRef = useRef(null);
   const turnSeqRef = useRef(0);
@@ -512,7 +511,6 @@ export function AuraAIFloating() {
     const currentLocation = location.pathname + location.search;
     if (prevLocationRef.current !== currentLocation) {
       prevLocationRef.current = currentLocation;
-      stopBackgroundAiExecution();
       isOpenRef.current = false;
       setIsOpenState(false);
       auraChatStore.setFloatingOpen(false);
@@ -526,9 +524,9 @@ export function AuraAIFloating() {
       setOrderModalProduct(null);
       unlockScreenAndTouch();
     }
-  }, [location.pathname, location.search, unlockScreenAndTouch, stopBackgroundAiExecution]);
+  }, [location.pathname, location.search, unlockScreenAndTouch]);
 
-  // Dedicated clean close handler - stops any active background AI stream immediately so UI never hangs
+  // Close the panel without interrupting the current reply.
   const handleCloseChat = useCallback((e) => {
     if (e && typeof e.stopPropagation === "function") {
       e.stopPropagation();
@@ -536,7 +534,6 @@ export function AuraAIFloating() {
     if (e && typeof e.preventDefault === "function") {
       e.preventDefault();
     }
-    stopBackgroundAiExecution();
     // Explicitly blur textarea and active element so mobile virtual keyboard instantly dismisses
     if (textareaRef.current) {
       try { textareaRef.current.blur(); } catch (_) {}
@@ -556,7 +553,7 @@ export function AuraAIFloating() {
     setShowKundliProfile(false);
     setOrderModalProduct(null);
     unlockScreenAndTouch();
-  }, [unlockScreenAndTouch, stopBackgroundAiExecution]);
+  }, [unlockScreenAndTouch]);
 
   // Ensure all streams and timers abort cleanly if floating assistant unmounts
   useEffect(() => {
@@ -861,7 +858,7 @@ export function AuraAIFloating() {
     return null;
   }
 
-  const handleSend = async (customText = null, customBirthDetails = null, styleOverride = presentationMode) => {
+  const handleSend = async (customText = null, customBirthDetails = null) => {
     const textToSend = customText || input;
     if ((!textToSend || !textToSend.trim()) && !customBirthDetails) return;
 
@@ -876,7 +873,7 @@ export function AuraAIFloating() {
     // Reset scroll lock state on sending new user message
     isNearBottomRef.current = true;
 
-    const style = ["Normal Text", "Handwriting"].includes(styleOverride) ? styleOverride : "Auto";
+    const style = presentationMode;
     const isAstroQuery = (
       mode === "panditji" ||
       /kundli|kundali|horoscope|birth chart|rashi|nakshatra|graha|dasha|mahadasha|antardasha|lagna|astrology|jyotish|dob|janma|milan|gun milan|ashtakoot|mulank|bhagyank|numerology|panchang|muhurat|rahu kaal|chakra|kaal sarp|pitra|kemadruma|sade sati|dhaiya|lal kitab|bhava|महादशा|अंतर्दशा|विंशोत्तरी|दशा|कुंडली|जन्मपत्रिका|राशि|नक्षत्र|लग्न|मांगलिक|साढ़े साती|साढ़े साती|ग्रह|दोष|भविष्य|विवाह योग|करियर योग|भाग्य|किस की महादशा|पंडित|पण्डित|शादी कब|नौकरी कब|विवाह|शनि|राहु|केतु|मंगल|गुरु|सूर्य|चंद्र|पंचांग|मुहूर्त|मिलान|गुण मिलान|मूलांक|भाग्यांक|अंक ज्योतिष|चक्र|कालसर्प|पितृ|केमद्रुम|नेपाली रुद्राक्ष|असली नकली|एक्स रे|प्राण प्रतिष्ठा|धारण विधि/i.test(textToSend || "")
@@ -1066,6 +1063,7 @@ export function AuraAIFloating() {
             coupons: finalData.coupons || [],
             orderInfo: finalData.orderInfo || null,
             requiresHuman: finalData.requiresHuman || false,
+            showKundaliDetails: finalData.showKundaliDetails,
             quickReplies: finalData.quickReplies || [],
             kundali: finalData.kundali || null,
             timestamp: new Date().toISOString()
@@ -1476,7 +1474,7 @@ export function AuraAIFloating() {
   return (
     <div className="aura-floating-design">
       {/* 1. Floating Action Pill - Immediate mount/unmount without exit trap */}
-      {!isOpen && !isDismissed && location.pathname === "/" && (
+      {!isOpen && !isDismissed && (location.pathname === "/" || isGenerating) && (
         <div
           id="aura-ai-floating-trigger"
           className="aura-ai-floating-btn-wrap"
@@ -1801,7 +1799,7 @@ export function AuraAIFloating() {
                 }}
                 onAsk={query => {
                   setShowVedicToolsModal(false);
-                  handleSend(query, null, "Normal Text");
+                  handleSend(query);
                 }}
                 prefs={panditPrefs}
                 onPreference={patch => setPanditPrefs(auraChatStore.savePanditPreferences(patch))}
@@ -1856,11 +1854,12 @@ export function AuraAIFloating() {
               {showVedicToolsModal && vedicToolsTab === "numerology" ? (
                 <FloatingNumerology
                   birth={activeBirthDetails}
+                  presentationMode={presentationMode}
                   onClose={() => setShowVedicToolsModal(false)}
                   onAsk={(promptText) => {
                     skipNextModeResetRef.current = true;
                     setMode("panditji");
-                    handleSend(promptText, null, "Normal Text");
+                    handleSend(promptText);
                   }}
                 />
               ) : showBirthForm && (
@@ -1903,6 +1902,10 @@ export function AuraAIFloating() {
                     : null;
                   const showDateDivider = index === 0 || (prevDateGroup !== null && currentDateGroup !== prevDateGroup);
                   const timeString = formatMessageTime(m.timestamp);
+                  const isStreaming = streamingMsgId === m.id;
+                  const recommendationCards = m.sender === "ai" && !isStreaming
+                    ? getAuraChatRecommendationCards(m, window.location.host)
+                    : [];
 
                   return (
                     <React.Fragment key={m.id || index}>
@@ -1937,7 +1940,7 @@ export function AuraAIFloating() {
                             }
                             return (
                               <>
-                                <div className={`aura-ai-msg-text ${m.sender === "ai" ? `${presentationClass(m.presentation)} ${streamingMsgId === m.id ? "is-writing" : ""}` : ""}`}>
+                                <div className={`aura-ai-msg-text ${m.sender === "ai" ? `${presentationClass(m.presentation ?? presentationMode)} ${streamingMsgId === m.id ? "is-writing" : ""}` : ""}`}>
                                   {!m.text && m.sender === "ai" ? (
                                     <div className="aura-ai-inline-thinking">
                                       <Sparkles size={13} className="text-[#C69A45]" />
@@ -1945,11 +1948,12 @@ export function AuraAIFloating() {
                                     </div>
                                   ) : (
                                     <AuraAIMessageContent
-                                      text={customerSafeAiText(stripAuraKeywords(m.text))}
+                                      text={m.sender === "user" ? m.text : stripAuraKeywords(m.text)}
                                       sender={m.sender}
-                                      fullKundaliData={m.kundali}
-                                      birthData={m.kundali?.verifiedBirthData}
+                                      fullKundaliData={m.showKundaliDetails === false || isStreaming ? null : m.kundali}
+                                      birthData={m.showKundaliDetails === false || isStreaming ? null : m.kundali?.verifiedBirthData}
                                       products={m.products}
+                                    isStreaming={isStreaming}
                                       defaultChartStyle={mode === "panditji" ? panditPrefs.chartStyle : "auto"}
                                     />
                                   )}
@@ -1982,7 +1986,7 @@ export function AuraAIFloating() {
 
 
                           {/* Authentic Vedic Kundli Result Card */}
-                          {m.kundali && (
+                          {m.kundali && !isStreaming && m.showKundaliDetails !== false && (
                             <div className="aura-ai-kundali-card">
                               <div className="aura-ai-kundali-header">
                                 <span className="aura-ai-om">🕉️</span>
@@ -2157,13 +2161,13 @@ export function AuraAIFloating() {
                           )}
 
                           {/* Product Recommendations Compact Premium Cards */}
-                          {m.products && m.products.length > 0 && (
+                          {recommendationCards.length > 0 && (
                             <div className="aura-ai-prods-reel">
                               <div className="aura-ai-prods-title">
                                 <Sparkles size={12} /> सिद्ध रुद्राक्ष व उत्पाद (Lab Certified)
                               </div>
                               <div className="aura-ai-prods-list">
-                                {m.products.filter(p => p && typeof p === "object").slice(0, 6).map((p, pIdx) => {
+                                {recommendationCards.map((p, pIdx) => {
                                   const pId = p.id || p._id || p.slug || `prod-${pIdx}`;
                                   return (
                                     <AuraProductRecCard
@@ -2239,12 +2243,11 @@ export function AuraAIFloating() {
                           )}
 
                           {/* Human Support Escalation */}
-                          {m.requiresHuman && (
+                          {m.requiresHuman && !isStreaming && index === messages.length - 1 && (
                             <div className="aura-ai-support-escalation">
                               <div className="aura-ai-support-title">
-                                <PhoneCall size={14} /> Need Human Spiritual Guidance?
+                                <PhoneCall size={14} /> Personal support
                               </div>
-                              <p>Connect with our expert Rudraksha consultants directly:</p>
                               <div className="aura-ai-support-btns">
                                 <a
                                   href="https://wa.me/919672996531?text=Namaste,%20I%20need%20help%20with%20Aura%20Rudraksha%20selection"
@@ -2675,6 +2678,7 @@ export function AuraAIFloating() {
         onClose={() => setShowVedicToolsModal(false)}
         initialTab={vedicToolsTab}
         defaultBirthDetails={activeBirthDetails}
+        presentationMode={presentationMode}
         onAskPanditJi={(promptText) => {
           skipNextModeResetRef.current = true;
           setMode("panditji");

@@ -74,9 +74,11 @@ export function PanditJiVedicTools({
   onClose,
   onAskPanditJi,
   defaultBirthDetails = null,
-  initialTab = "milan"
+  initialTab = "milan",
+  presentationMode = "Auto"
 }) {
   const [activeTab, setActiveTab] = useState(initialTab);
+  const readingStyle = presentationMode === "Handwriting" ? "chat-tool-handwriting" : "";
 
   // 1. Kundali Milan state
   const [boyForm, setBoyForm] = useState({
@@ -202,7 +204,7 @@ export function PanditJiVedicTools({
         if (e.target === e.currentTarget) onClose?.();
       }}
     >
-      <div className="w-full max-w-2xl bg-[#fdfaf5] border border-[#dfc9aa] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] text-[#2b1408]">
+      <div className="w-full max-w-2xl bg-[#fdfaf5] border border-[#dfc9aa] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90dvh] text-[#2b1408]">
         {/* Modal Header */}
         <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-[#8c2b10] to-[#5a1a09] text-white">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -343,7 +345,7 @@ export function PanditJiVedicTools({
               </form>
 
               {milanResult && (
-                <div className="space-y-3 pt-2 border-t border-[#e5d2b8]">
+                <div className={`space-y-3 pt-2 border-t border-[#e5d2b8] ${readingStyle}`}>
                   {/* Summary Header */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-white rounded-xl border border-[#e2cbb0]">
                     <div>
@@ -435,7 +437,7 @@ export function PanditJiVedicTools({
               </form>
 
               {numResult && (
-                <div className="space-y-3 pt-2 border-t border-[#e5d2b8]">
+                <div className={`space-y-3 pt-2 border-t border-[#e5d2b8] ${readingStyle}`}>
                   <div className="grid grid-cols-3 gap-2.5 text-center">
                     <div className="p-3 bg-white rounded-xl border border-[#e6d5be]">
                       <div className="text-[11px] text-[#78350f]">मूलांक (Mulank)</div>
@@ -512,7 +514,7 @@ export function PanditJiVedicTools({
               </div>
 
               {panchangData && (
-                <div className="space-y-3">
+                <div className={`space-y-3 ${readingStyle}`}>
                   <div className="bg-white rounded-xl border border-[#e6d5be] p-3.5 space-y-2 text-xs">
                     <div className="flex items-center justify-between border-b border-[#f0e3cf] pb-2">
                       <span className="font-bold text-sm text-[#8c2b10]">
@@ -570,7 +572,7 @@ export function PanditJiVedicTools({
 
           {/* TAB 4: 1-21 MUKHI, CHAKRAS, BANDHS & AUTHENTICITY */}
           {activeTab === "rudraksha" && (
-            <div className="space-y-3">
+            <div className={`space-y-3 ${readingStyle}`}>
               {/* Sub-section Selector */}
               <div className="flex flex-wrap gap-1.5">
                 {[
