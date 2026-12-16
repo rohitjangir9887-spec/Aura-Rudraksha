@@ -114,7 +114,7 @@
 .aura-floating-design .aura-ai-msg-user .aura-ai-msg-text {
   background: var(--aura-window-accent);
   border-color: var(--aura-window-line);
-  color: var(--aura-window-ink);
+  color: #000;
 }
 
 .aura-floating-design .aura-quick-assist-row {

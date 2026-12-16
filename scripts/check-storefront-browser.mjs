@@ -47,14 +47,15 @@ async function checkFloatingAssistant(page) {
 
   const question = "नमस्ते, रुद्राक्ष की देखभाल कैसे करें?";
   await input.fill(question);
+  assert.equal(await input.evaluate(element => getComputedStyle(element).color), "rgb(0, 0, 0)");
   await panel.getByRole("button", { name: "Send message" }).click();
   const bubble = panel.locator(".aura-ai-msg-user .aura-ai-msg-text").filter({ hasText: question });
   const sentText = bubble.getByText(question, { exact: true });
   await sentText.waitFor({ state: "visible" });
   assert.equal(
     await sentText.evaluate(element => getComputedStyle(element).color),
-    await bubble.evaluate(element => getComputedStyle(element).color),
-    "Sent text should inherit the floating bubble's foreground color"
+    "rgb(0, 0, 0)",
+    "Sent text in the floating chat should be black"
   );
 
   await panel.getByRole("button", { name: "Close", exact: true }).click();
@@ -66,6 +67,7 @@ async function checkFullPageAssistant(page) {
   const input = page.getByRole("textbox", { name: "अपना प्रश्न लिखें" });
   const question = "रुद्राक्ष की देखभाल कैसे करें?\nHow should I store it?";
   await input.fill(question);
+  assert.equal(await input.evaluate(element => getComputedStyle(element).color), "rgb(0, 0, 0)");
   await input.dispatchEvent("keydown", { key: "Enter", isComposing: true });
   assert.equal(await input.inputValue(), question);
 
@@ -74,6 +76,7 @@ async function checkFullPageAssistant(page) {
   await page.getByRole("button", { name: "Send query" }).click();
   const message = page.locator(".user-msg .aura-ai-page-text").getByText("How should I store it?", { exact: true });
   await message.waitFor({ state: "visible" });
+  assert.equal(await message.evaluate(element => getComputedStyle(element).color), "rgb(0, 0, 0)");
 }
 
 async function checkStorefront(width, height) {
