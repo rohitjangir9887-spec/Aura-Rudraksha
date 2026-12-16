@@ -27,7 +27,6 @@ import {
   calculateKundaliMilanEndpoint,
   calculateNumerologyEndpoint,
   getDailyPanchangEndpoint,
-  saveVoiceCallSummaryEndpoint,
   clearUserMemoryEndpoint
 } from "../controllers/auraAiController.js";
 import {
@@ -70,7 +69,6 @@ router.get("/settings", getAuraAISettings);
 router.get("/public-trends", getPublicTrendsEndpoint);
 router.get("/conversations", optionalAuth, getAuraAIConversations);
 router.get("/conversations/:id", optionalAuth, getAuraAIConversationById);
-router.post("/conversations/:id/voice-summary", optionalAuth, saveVoiceCallSummaryEndpoint);
 router.delete("/conversations/:id", optionalAuth, deleteAuraAIConversation);
 
 // Admin Autonomous Agent & Command Center endpoints (Strictly Protected by requireAdmin)

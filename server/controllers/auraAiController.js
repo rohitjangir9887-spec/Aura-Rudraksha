@@ -30,7 +30,7 @@ import {
   getDailyVedicPanchang
 } from "../services/vedicAstrologyService.js";
 import { inMemoryStore } from "../data/inMemoryStore.js";
-import { getUserMemories, setUserMemory, deleteUserMemory, extractAndUpdateMemories } from "../services/memoryService.js";
+import { getUserMemories, setUserMemory, deleteUserMemory, clearUserMemories, extractAndUpdateMemories } from "../services/memoryService.js";
 import { retrieveRagContext, buildStoreRagIndex, getPublicStoreTrendsPayload } from "../services/ragService.js";
 import { generateSeoAndVedicDataWithNemotron } from "../services/nemotronSeoEngine.js";
 import { executeAiToolCall } from "../services/aiToolsService.js";
@@ -5022,6 +5022,23 @@ export async function deleteUserNoteEndpoint(req, res) {
 
     const success = await deleteUserMemory({ userId, guestSessionId, memoryKey: key });
     return res.json({ success });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+}
+
+export async function clearUserMemoryEndpoint(req, res) {
+  try {
+    const userIsAuthenticated = Boolean(req.user && req.user.authUserId);
+    const userId = userIsAuthenticated ? req.user.authUserId : "guest";
+    const guestSessionId = String(req.headers["x-guest-session-id"] || req.query?.guestSessionId || req.body?.guestSessionId || "").trim();
+
+    if (!userIsAuthenticated && !guestSessionId) {
+      return res.status(400).json({ success: false, message: "Session scope is required to clear memory." });
+    }
+
+    const cleared = await clearUserMemories({ userId, guestSessionId });
+    return res.json({ success: true, cleared: Boolean(cleared) });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
