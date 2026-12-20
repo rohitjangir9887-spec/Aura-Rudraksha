@@ -20867,3 +20867,111 @@ select {
     transition: none !important;
   }
 }
+
+/* ==========================================================================
+   Rounded Icons, Soft Form Inputs & AI Modal Polish (Website-Wide)
+   ========================================================================== */
+.cart-icon,
+.user-icon,
+.mobile-menu,
+.mobile-search,
+.aura-card-wish-btn,
+.icon-btn,
+.header-icon-btn,
+.aura-active-kundali-btn,
+.mobile-store-icon,
+.admin-icon-btn {
+  border-radius: 9999px !important;
+  transition: transform 0.2s var(--aura-spring), background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.nav-icon-box,
+.admin-stat-icon,
+.trust-icon,
+.feature-icon,
+.aura-ai-msg-avatar,
+.aura-floating-btn {
+  border-radius: 14px;
+  transition: transform 0.22s var(--aura-spring), box-shadow 0.22s ease;
+}
+
+.aura-ai-msg-avatar,
+.aura-floating-btn {
+  border-radius: 9999px;
+}
+
+/* Softer rounded stroke caps across Lucide / inline UI icons */
+svg.lucide {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Polished Birth Details Form Drawer (AuraAIPage & Floating) */
+.aura-birth-form-drawer {
+  background: rgba(255, 252, 246, 0.94) !important;
+  backdrop-filter: saturate(180%) blur(18px);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  border: 1px solid rgba(180, 140, 100, 0.24) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 12px 32px rgba(46, 20, 8, 0.1), 0 2px 6px rgba(46, 20, 8, 0.04) !important;
+  padding: 14px !important;
+}
+
+.aura-birth-form-close {
+  border-radius: 9999px !important;
+  padding: 4px 12px !important;
+  background: rgba(140, 70, 20, 0.08) !important;
+  border: 1px solid rgba(140, 70, 20, 0.14) !important;
+  transition: background 0.2s ease, transform 0.18s var(--aura-spring);
+}
+.aura-birth-form-close:hover {
+  background: rgba(140, 70, 20, 0.15) !important;
+}
+
+.aura-birth-form-input {
+  border-radius: 12px !important;
+  border: 1px solid rgba(190, 160, 130, 0.45) !important;
+  background: #ffffff !important;
+  padding: 8px 12px !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+.aura-birth-form-input:focus {
+  border-color: #9c3e16 !important;
+  box-shadow: 0 0 0 3px rgba(156, 62, 22, 0.14) !important;
+}
+
+.aura-birth-form-submit {
+  border-radius: 9999px !important;
+  background: linear-gradient(135deg, #ad551b 0%, #7d2e0b 100%) !important;
+  box-shadow: 0 6px 18px rgba(140, 50, 15, 0.24) !important;
+  transition: transform 0.2s var(--aura-spring), box-shadow 0.2s ease !important;
+}
+.aura-birth-form-submit:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(140, 50, 15, 0.32) !important;
+}
+.aura-birth-form-submit:active {
+  transform: scale(0.97);
+}
+
+/* Soft rounded Active Kundli Profile card */
+.aura-active-kundali-card {
+  border-radius: 18px !important;
+  background: rgba(255, 253, 249, 0.92) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(180, 140, 100, 0.22) !important;
+  box-shadow: 0 6px 20px rgba(46, 20, 8, 0.06) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cart-icon:hover,
+  .user-icon:hover,
+  .mobile-menu:hover,
+  .mobile-search:hover,
+  .aura-card-wish-btn:hover,
+  .icon-btn:hover,
+  .admin-icon-btn:hover {
+    transform: translateY(-1px) scale(1.04);
+  }
+}

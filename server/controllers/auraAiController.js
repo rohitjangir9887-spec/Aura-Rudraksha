@@ -2507,12 +2507,14 @@ export async function chatAuraAI(req, res, next) {
 
     const extractedFromMsg = clearBirthDetailsRequested ? null : extractBirthDetailsFromText(message);
     let passedBirthDetails = null;
+    const birthPlaceClean = String(birthDetails?.birthPlace || birthDetails?.place || "India").trim() || "India";
+    const birthTimeClean = String(birthDetails?.birthTime || birthDetails?.time || "12:00").trim() || "12:00";
     if (birthDetails && typeof birthDetails === "object" && birthDetails.dob) {
       const cleanedPassedName = cleanPersonNameStr(birthDetails.name || birthDetails.devoteeName || verifiedName || "Devotee") || "Devotee";
       passedBirthDetails = {
         dob: String(birthDetails.dob).trim(),
-        birthTime: String(birthDetails.birthTime || birthDetails.time || "12:00").trim(),
-        birthPlace: String(birthDetails.birthPlace || birthDetails.place || "India").trim(),
+        birthTime: birthTimeClean,
+        birthPlace: birthPlaceClean,
         name: cleanedPassedName,
         gender: String(birthDetails.gender || "").trim(),
         concern: String(birthDetails.concern || "career").trim()
@@ -3110,6 +3112,12 @@ LINK FORMAT RULES:
           : generateNonKundaliPanditJiGuidance(message, allStoreProds))
       : "");
 
+    // Keep LLM system prompt compact (~5500 chars max) so AI models respond fast without token bloat / timeouts.
+    // The full precomputedPanditJiReference is preserved separately for zero-failure fallback & complete supplement.
+    const compactPanditJiPromptRef = precomputedPanditJiReference.length > 5500
+      ? `${precomputedPanditJiReference.slice(0, 5500)}\n\n[Note: Remaining classical details are available in the structured planetary/house/dasha summary above. Present the complete 11-section reading cleanly and clearly in Hindi.]`
+      : precomputedPanditJiReference;
+
     const showKundaliDetails = Boolean(calculatedKundaliData && !primaryBeadAnswer && !isContinuation &&
       (!isTopicOrFollowUpQuery || /(?:chart|graph|चक्र|ग्रह स्थिति|भाव तालिका)/i.test(message || "")));
     const avoidRepeatedRecommendations = Boolean(chart && !hasNewBirthDetails &&
@@ -3218,7 +3226,7 @@ AUTHORITATIVE CALCULATED SIDEREAL KUNDALI DATA (VERIFIED - DO NOT ASK FOR DOB/TI
   * In the Upay/Remedy section, explain all 1 to 3 beads clearly with their respective store links: [Product Name](/product/slug).
 
 AUTHORITATIVE PRE-COMPUTED PANDIT JI SHASTRA REPORT (USE THIS COMPLETE DATA TO GIVE AN EXHAUSTIVE, MULTI-SECTION RESPONSE — NEVER SHORTEN OR OMIT DETAILS):
-${precomputedPanditJiReference}
+${compactPanditJiPromptRef}
 
 DETECTED QUERY INTENT:
 - User Intention Category: "${astroIntent.label}" (${astroIntent.type})
@@ -3254,7 +3262,7 @@ STRICT ACCURACY, EVIDENCE & REASONING RULES:
 - COMPREHENSIVE VEDIC SHASTRA & RUDRAKSHA ENCYCLOPEDIA GUIDANCE (WHEN BIRTH DETAILS ARE NOT YET PROVIDED):
   - Even when the devotee has not yet provided their birth details (DOB, Time, Place), NEVER give a short 3-4 line reply!
   - Use the following **AUTHORITATIVE VEDIC SHASTRA REFERENCE DATA** to answer the devotee's question in full depth and detail (covering Shastra rules, ruling planets, deities, Beej Mantras, benefits, wearing vidhi, or astrological houses/combinations for their topic), AND at the end invite them to share their DOB, Birth Time, and Birth City so you can calculate their exact Sidereal Kundali:
-${precomputedPanditJiReference}
+${compactPanditJiPromptRef}
 `}
 
 SACRED RUDRAKSHA COMBINATION THERAPY (VEDIC BANDHS):

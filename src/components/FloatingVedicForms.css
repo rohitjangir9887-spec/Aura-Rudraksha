@@ -3,15 +3,19 @@
   width: min(calc(100% - 16px), 520px);
   margin: 8px auto 0;
   min-height: 0;
-  max-height: 65%;
+  max-height: 68%;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: #fffaf3;
-  border: 1px solid #e5d8c8;
-  border-radius: 13px;
+  background: rgba(255, 252, 246, 0.96);
+  backdrop-filter: saturate(180%) blur(18px);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  border: 1px solid rgba(180, 140, 100, 0.24);
+  border-radius: 20px;
+  box-shadow: 0 14px 36px rgba(46, 20, 8, 0.14), 0 2px 6px rgba(46, 20, 8, 0.05);
   color: #391e12;
   font-size: 12px;
   scrollbar-width: thin;
+  animation: auraSoftFadeUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .floating-vedic-heading,
 .floating-vedic-card button,
@@ -19,43 +23,62 @@
 .floating-vedic-grid dl > div {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 .floating-vedic-heading {
   position: sticky;
   top: 0;
   z-index: 1;
-  font-size: 14px;
-  background: #fffaf3;
-  padding: 2px 4px 2px 11px;
-  border-bottom: 1px solid #eadfce;
+  font-size: 13.5px;
+  background: rgba(255, 250, 242, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  padding: 6px 8px 6px 14px;
+  border-bottom: 1px solid rgba(210, 185, 155, 0.38);
 }
-.floating-vedic-heading svg:first-child { color: #975818; }
-.floating-vedic-card button { justify-content: center; min-height: 38px; }
-.floating-vedic-heading button { width: 38px; margin-left: auto; }
+.floating-vedic-heading svg:first-child { color: #9c4a12; }
+.floating-vedic-card button {
+  justify-content: center;
+  min-height: 40px;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, box-shadow 0.2s ease;
+}
+.floating-vedic-card button:active { transform: scale(0.97); }
+.floating-vedic-heading button {
+  width: 34px;
+  min-height: 34px;
+  margin-left: auto;
+  border-radius: 9999px;
+  background: rgba(140, 70, 20, 0.07);
+}
+.floating-vedic-heading button:hover {
+  background: rgba(140, 70, 20, 0.14);
+}
 .floating-vedic-card form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 7px;
-  padding: 10px;
+  gap: 9px;
+  padding: 12px 14px 14px;
 }
 .floating-vedic-row {
   display: grid;
-  grid-template-columns: 26% minmax(0, 1fr);
+  grid-template-columns: 27% minmax(0, 1fr);
   align-items: center;
   font-weight: 600;
-  gap: 4px;
+  font-size: 12px;
+  gap: 6px;
 }
 .floating-vedic-row > span, .floating-vedic-row select {
-  border: 1px solid #d5c5b5;
-  border-radius: 7px;
-  background: #fffdf9;
+  border: 1px solid rgba(190, 160, 130, 0.45);
+  border-radius: 12px;
+  background: #ffffff;
   min-width: 0;
-  padding: 0 7px;
-  min-height: 36px;
-  color: #482b1a;
+  padding: 0 10px;
+  min-height: 38px;
+  color: #3f2213;
+  box-shadow: 0 1px 3px rgba(46, 20, 8, 0.03);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
-.floating-vedic-row svg { flex: none; color: #79583c; }
+.floating-vedic-row svg { flex: none; color: #a05820; }
 .floating-vedic-row input, .floating-vedic-row select {
   width: 100%;
   min-width: 0;
@@ -65,22 +88,31 @@
   font-size: 13px;
 }
 .floating-vedic-row input {
-  height: 34px;
+  height: 36px;
   padding: 0;
   border: 0;
   color: inherit;
   background: transparent;
+  outline: none;
 }
-.floating-vedic-row input:focus { font-size: 16px; }
-.floating-vedic-row > span:focus-within { border-color: #965417; }
+.floating-vedic-row input:focus { font-size: 15px; }
+.floating-vedic-row > span:focus-within,
+.floating-vedic-row select:focus {
+  border-color: #9c3e16;
+  box-shadow: 0 0 0 3px rgba(156, 62, 22, 0.14);
+}
 .floating-vedic-card small { color: #745945; font-size: 11px; }
 .floating-vedic-card button[type=submit] {
-  margin-top: 3px;
-  border-radius: 9px;
+  margin-top: 4px;
+  border-radius: 9999px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   color: white;
-  background: linear-gradient(115deg, #ad6b1c, #854000);
+  background: linear-gradient(135deg, #ad551b, #7d2e0b);
+  box-shadow: 0 6px 18px rgba(140, 50, 15, 0.26);
+}
+.floating-vedic-card button[type=submit]:hover {
+  box-shadow: 0 8px 22px rgba(140, 50, 15, 0.34);
 }
 .floating-vedic-grid {
   display: grid;

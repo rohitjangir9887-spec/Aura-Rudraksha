@@ -1246,11 +1246,32 @@ export function calculateAuthenticKundali(params = {}) {
     throw new Error("Birth Place (birthPlace) is required for authentic Vedic Kundali coordinates.");
   }
 
+  // Robust DOB Parser (supports YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY, DD.MM.YYYY, YYYY/MM/DD)
   const cleanDob = rawDob.trim();
-  const [yStr, mStr, dStr] = cleanDob.split(/[-/.]/);
-  const year = parseInt(yStr, 10);
-  const month = parseInt(mStr, 10);
-  const day = parseInt(dStr, 10);
+  const dobParts = cleanDob.split(/[-/.]/).map(p => p.trim()).filter(Boolean);
+  let year = NaN;
+  let month = NaN;
+  let day = NaN;
+  if (dobParts.length === 3) {
+    if (dobParts[0].length === 4) {
+      // YYYY-MM-DD or YYYY/MM/DD
+      year = parseInt(dobParts[0], 10);
+      month = parseInt(dobParts[1], 10);
+      day = parseInt(dobParts[2], 10);
+    } else if (dobParts[2].length === 4) {
+      // DD-MM-YYYY or DD/MM/YYYY (swap if middle part > 12 suggesting MM-DD-YYYY)
+      const p0 = parseInt(dobParts[0], 10);
+      const p1 = parseInt(dobParts[1], 10);
+      year = parseInt(dobParts[2], 10);
+      if (p1 > 12 && p0 >= 1 && p0 <= 12) {
+        month = p0;
+        day = p1;
+      } else {
+        day = p0;
+        month = p1;
+      }
+    }
+  }
 
   if (isNaN(year) || isNaN(month) || isNaN(day) || year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
     throw new Error("Invalid date of birth format. Please provide YYYY-MM-DD.");
@@ -1262,7 +1283,8 @@ export function calculateAuthenticKundali(params = {}) {
   const cleanTime = String(rawTime).trim();
   const isPm = /pm/i.test(cleanTime);
   const isAm = /am/i.test(cleanTime);
-  const timeDigits = cleanTime.replace(/[^\d:]/g, "").split(":");
+  const normalizedTimeStr = cleanTime.replace(/(\d+)\.(\d+)/, "$1:$2");
+  const timeDigits = normalizedTimeStr.replace(/[^\d:]/g, "").split(":");
 
   if (timeDigits.length >= 2) {
     hour = parseInt(timeDigits[0], 10);
