@@ -61,7 +61,11 @@ export function ProductInfoTabs({ product, reviewsCount = 0, averageRating = "5.
       }
     });
 
-    return <div dangerouslySetInnerHTML={{ __html: formattedHtml }} className="custom-desc-body" />;
+    const safeFormattedHtml = DOMPurify.sanitize(formattedHtml, {
+      ALLOWED_TAGS: ['div', 'span', 'p', 'strong', 'br'],
+      ALLOWED_ATTR: ['class', 'style']
+    });
+    return <div dangerouslySetInnerHTML={{ __html: safeFormattedHtml }} className="custom-desc-body" />;
   };
 
   const tabs = isRudraksha ? [
