@@ -1082,7 +1082,7 @@ export function AuraAIFloating() {
           setLoading(false);
 
           // Automated background continuation only if window is still open and turn wasn't cancelled
-          const shouldAutoContinue = !finalData.isStaticFallback && isOpenRef.current && currentTurnSeq === turnSeqRef.current && isAuraResponseIncomplete(cleanText, targetMode);
+          const shouldAutoContinue = !finalData.stopAutoContinue && !finalData.isStaticFallback && isOpenRef.current && currentTurnSeq === turnSeqRef.current && isAuraResponseIncomplete(cleanText, targetMode);
           if (shouldAutoContinue) {
             autoContinuationCountRef.current = 1;
             if (continuationTimerRef.current) clearTimeout(continuationTimerRef.current);

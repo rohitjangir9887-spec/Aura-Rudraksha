@@ -668,7 +668,7 @@ export function AuraAIPage() {
           setLoading(false);
 
           // Automatic background continuation when response appears cut off
-          if (!finalData.isStaticFallback && currentTurnSeq === turnSeqRef.current && isAuraResponseIncomplete(cleanText, targetMode)) {
+          if (!finalData.stopAutoContinue && !finalData.isStaticFallback && currentTurnSeq === turnSeqRef.current && isAuraResponseIncomplete(cleanText, targetMode)) {
             autoContinuationCountRef.current = 1;
             setTimeout(() => {
               if (currentTurnSeq === turnSeqRef.current) {

@@ -542,6 +542,7 @@ export const auraAiClient = {
           recommendedProductIds: finalData?.recommendedProductIds || [],
           couponCodes: finalData?.couponCodes || [],
           requiresHuman: Boolean(finalData?.requiresHuman),
+          stopAutoContinue: Boolean(finalData?.stopAutoContinue),
           quickReplies: finalData?.quickReplies?.length ? finalData.quickReplies : (mode === "panditji" ? ["🕉️ Kundali Consultation", "📿 Mukhi Guide", "📦 Track Order"] : ["Talk to Support", "Today's Offers", "Help Me Choose"]),
           orderInfo: finalData?.orderInfo || null,
           conversationId: finalData?.conversationId || conversationId
