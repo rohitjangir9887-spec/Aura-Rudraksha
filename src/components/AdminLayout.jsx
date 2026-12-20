@@ -210,10 +210,11 @@ export function AdminLayout({ children }) {
               to="/admin/ai-chats" 
               className="view-store-pill" 
               style={{
-                background: "#fef3c7", 
+                background: "rgba(254, 243, 199, 0.85)", 
                 color: "#92400e", 
-                borderColor: "#fde68a",
-                fontWeight: "700"
+                borderColor: "rgba(217, 119, 6, 0.25)",
+                fontWeight: "700",
+                backdropFilter: "blur(8px)"
               }}
               title="AI Bot All Chats & User Logs"
             >
@@ -225,29 +226,32 @@ export function AdminLayout({ children }) {
             <span
               style={{
                 fontSize: "12px",
-                color: "#555",
-                background: "#f5f5f5",
-                padding: "4px 10px",
+                color: "#57493f",
+                background: "rgba(255, 255, 255, 0.72)",
+                backdropFilter: "blur(10px)",
+                padding: "5px 12px",
                 borderRadius: "20px",
-                border: "1px solid #e0e0e0"
+                border: "1px solid rgba(43, 23, 13, 0.08)",
+                boxShadow: "0 1px 4px rgba(43, 23, 13, 0.04)"
               }}
             >
-              Signed in as: <b style={{ color: "#2b170d" }}>{userEmail}</b>
+              <b style={{ color: "#2b170d" }}>{userEmail}</b>
             </span>
             <button
               onClick={handleLogout}
               style={{
-                background: "#ffebee",
+                background: "rgba(255, 235, 238, 0.88)",
                 color: "#c62828",
-                border: "none",
+                border: "1px solid rgba(198, 40, 40, 0.14)",
                 padding: "6px 12px",
-                borderRadius: "6px",
+                borderRadius: "20px",
                 fontSize: "12px",
                 fontWeight: "600",
                 cursor: "pointer",
                 display: "flex",
                 alignItems: "center",
-                gap: "4px"
+                gap: "5px",
+                transition: "transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease"
               }}
               title="Sign Out of Admin"
             >

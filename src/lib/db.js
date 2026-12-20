@@ -245,10 +245,11 @@ async function apiRequest(endpoint, options = {}) {
     }
   }
 
-  const execute = async () => {
+  const execute = async (attempt = 0) => {
     const controller = new AbortController();
-    const defaultTimeout = isGet ? 15000 : 35000;
+    const defaultTimeout = isGet ? 12000 : 30000;
     const timeoutId = setTimeout(() => controller.abort(), options.timeoutMs || defaultTimeout);
+    const { headers: customHeaders, timeoutMs: _t, requiresAuth: _ra, anonymous: _an, noCache: _nc, ...fetchOptions } = options;
 
     try {
       let token = "";
@@ -259,17 +260,23 @@ async function apiRequest(endpoint, options = {}) {
       }
 
       const res = await fetch(`${API_BASE}${endpoint}`, {
+        ...fetchOptions,
         signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
           ...(options.noCache ? { "Cache-Control": "no-cache" } : {}),
           ...(token ? { "Authorization": `Bearer ${token}` } : {}),
-          ...(options.headers || {})
-        },
-        ...options
+          ...(customHeaders || {})
+        }
       });
 
       clearTimeout(timeoutId);
+
+      // Transparent single retry for idempotent GET requests on transient gateway/server errors
+      if (isGet && attempt === 0 && (res.status === 502 || res.status === 503 || res.status === 504)) {
+        await new Promise((r) => setTimeout(r, 350));
+        return execute(attempt + 1);
+      }
 
       let data = {};
       let isJson = false;
@@ -303,6 +310,11 @@ async function apiRequest(endpoint, options = {}) {
       return data;
     } catch (error) {
       clearTimeout(timeoutId);
+      // Transparent single retry for idempotent GET requests on transient network drop
+      if (isGet && attempt === 0 && error.name !== "AbortError") {
+        await new Promise((r) => setTimeout(r, 350));
+        return execute(attempt + 1);
+      }
       if (error.name === "AbortError") {
         return {
           success: false,

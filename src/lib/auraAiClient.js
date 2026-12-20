@@ -353,7 +353,7 @@ export const auraAiClient = {
     const requestController = new AbortController();
     const cancelRequest = () => requestController.abort();
     thisController.signal.addEventListener("abort", cancelRequest, { once: true });
-    const streamTimeout = setTimeout(cancelRequest, 65000);
+    const streamTimeout = setTimeout(cancelRequest, 42000);
     const wasStopped = () => thisController.signal.aborted || thisSeq !== activeStreamSeq;
     let targetMode = mode;
     let effectiveBirthDetails = birthDetails;
@@ -375,7 +375,7 @@ export const auraAiClient = {
       if (!onChunk) return;
       pendingDelta += delta;
       if (chunkTimer !== undefined) return;
-      const delay = 80 - (Date.now() - lastChunkAt);
+      const delay = 40 - (Date.now() - lastChunkAt);
       if (delay <= 0) flushChunk();
       else chunkTimer = setTimeout(flushChunk, delay);
     };
@@ -477,7 +477,7 @@ export const auraAiClient = {
           idleTimer = setTimeout(() => {
             timedOutIdle = true;
             reader.cancel().catch(() => {});
-          }, 36000);
+          }, 18000);
         };
 
         armIdleTimer();
@@ -694,7 +694,7 @@ export const auraAiClient = {
     const cancel = () => controller.abort();
     if (signal?.aborted) return null;
     signal?.addEventListener("abort", cancel, { once: true });
-    const timeout = setTimeout(cancel, 22000);
+    const timeout = setTimeout(cancel, 15000);
     try {
       const token = await authClient.getToken();
       if (controller.signal.aborted) throw new Error("Aura AI request stopped before sending");

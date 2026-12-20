@@ -111,7 +111,7 @@ if (!global.__mongoose_listeners_attached) {
             connectDB().catch(() => {});
           }
         });
-      } else if (mongoose?.connection?.readyState === 0) {
+      } else if (mongoose?.connection?.readyState === 0 || mongoose?.connection?.readyState === 3) {
         // Proactively recover disconnected socket before user requests arrive
         connectDB().catch(() => {});
       }
@@ -295,7 +295,7 @@ export async function connectDB(options = {}) {
       socketTimeoutMS: isVercelServerless ? 20000 : 25000,
       maxIdleTimeMS: isVercelServerless ? 15000 : 60000,
       maxPoolSize: isVercelServerless ? 5 : 20,
-      minPoolSize: 0,
+      minPoolSize: isVercelServerless ? 0 : 1,
       heartbeatFrequencyMS: 10000,
       family: 4, // IPv4 preference prevents DNS resolution delays on cloud networks
       retryWrites: true,

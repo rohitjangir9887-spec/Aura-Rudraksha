@@ -3,12 +3,13 @@
 .admin-page-header h1 { font-family: "Cormorant Garamond", serif; font-size: 28px; margin: 0; color: #3b322c; }
 .admin-page-subtitle { color: #806f62; font-size: 13px; margin: 4px 0 0; }
 .admin-back-link { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; color: #a54d2b; font-size: 13px; text-decoration: none; font-weight: 500; }
-.admin-btn { background: #a54d2b; color: #fff; border: none; padding: 10px 18px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; transition: all .2s; }
-.admin-btn:hover { opacity: .9; transform: translateY(-1px); }
-.admin-btn.secondary { background: #fff; color: #3b322c; border: 1px solid #dcd1c6; }
-.admin-btn.secondary:hover { background: #fdfaf6; }
+.admin-btn { background: linear-gradient(135deg, #b8562e 0%, #8f3a1a 100%); color: #fff; border: none; padding: 10px 18px; border-radius: 12px; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; box-shadow: 0 4px 14px rgba(165, 77, 43, 0.22); transition: transform .22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow .22s ease, opacity .2s ease; }
+.admin-btn:hover { opacity: .96; transform: translateY(-1px); box-shadow: 0 8px 20px rgba(165, 77, 43, 0.28); }
+.admin-btn:active { transform: scale(0.97); }
+.admin-btn.secondary { background: rgba(255,255,255,0.88); backdrop-filter: blur(10px); color: #3b322c; border: 1px solid rgba(43,23,13,0.12); box-shadow: 0 2px 8px rgba(43,23,13,0.04); }
+.admin-btn.secondary:hover { background: #ffffff; border-color: rgba(165,77,43,0.3); }
 
-.admin-card { background: #fff; border-radius: 12px; border: 1px solid #e8e0d8; padding: 20px; box-shadow: 0 2px 8px rgba(43,23,13,0.03); }
+.admin-card { background: rgba(255,255,255,0.88); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-radius: 18px; border: 1px solid rgba(43,23,13,0.07); padding: 22px; box-shadow: 0 8px 28px rgba(43,23,13,0.05), 0 1px 2px rgba(43,23,13,0.03); transition: box-shadow .25s ease, transform .25s cubic-bezier(0.22, 1, 0.36, 1); }
 .admin-card-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
 .admin-card-title h2, .admin-section-heading { font-size: 17px; margin: 0 0 16px; color: #3b322c; }
 .admin-card-title h2 { margin: 0; }
@@ -103,14 +104,17 @@
   display: none;
 }
 .admin-mobile-card {
-  background: #fff;
-  border: 1px solid #e8e0d8;
-  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(43, 23, 13, 0.08);
+  border-radius: 16px;
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  box-shadow: 0 2px 6px rgba(43,23,13,0.02);
+  box-shadow: 0 4px 16px rgba(43, 23, 13, 0.05);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
 }
 .mobile-card-top {
   display: flex;

@@ -294,7 +294,7 @@ export function getNvidiaClient(customKey = "") {
     return new OpenAI({
       baseURL,
       apiKey,
-      timeout: 55000, // Allow full streaming responses to finish without 11s mid-sentence aborts (first-token & stall guards enforce fast failover)
+      timeout: 55000, // Allow full streaming responses to finish without mid-sentence aborts (fast first-token & stall guards enforce rapid failover)
       maxRetries: 0 // Prevent 3x silent retry stalls on slow/rate-limited models
     });
   } catch (err) {
@@ -319,16 +319,16 @@ export function buildFastNimCandidateList(activeModel = "", maxCandidates = 4) {
   return [...new Set([
     normalizedActive && !isGeminiModelName(normalizedActive) ? normalizedActive : "",
     PRIMARY_NIM_MODEL,
-    "nvidia/nemotron-3-super-120b-a12b",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nemotron-3-super-120b-a12b",
     "mistralai/mistral-large-2-instruct"
   ].filter(m => m && !isGeminiModelName(m)))].slice(0, Math.max(1, maxCandidates));
 }
 
-export async function invokeNimChatWithAbort(client, payload, { timeoutMs = 8500, parentSignal = null } = {}) {
+export async function invokeNimChatWithAbort(client, payload, { timeoutMs = 6500, parentSignal = null } = {}) {
   const modelStr = String(payload?.model || "").toLowerCase();
   const isHeavyReasoningModel = modelStr.includes("550b") || modelStr.includes("253b") || modelStr.includes("deepseek-v4-pro");
-  const effectiveTimeoutMs = isHeavyReasoningModel ? Math.min(timeoutMs, 7000) : timeoutMs;
+  const effectiveTimeoutMs = isHeavyReasoningModel ? Math.min(timeoutMs, 4500) : timeoutMs;
 
   const modelAbort = new AbortController();
   let timedOut = false;
@@ -539,9 +539,9 @@ export function getGeminiClient(customKey = "") {
 export const GEMINI_TEXT_MODELS = [
   ...new Set([
     process.env.GEMINI_MODEL ? normalizeWebsiteAiModelId(process.env.GEMINI_MODEL) : "",
-    "gemini-4-hydrogen",
     "gemini-3.1-flash-lite",
-    "gemini-3.8-flash"
+    "gemini-3.8-flash",
+    "gemini-4-hydrogen"
   ].filter(Boolean))
 ];
 
@@ -3442,26 +3442,26 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       let streamedModelUsed = "";
       let streamFinishReason = "";
       let streamInterruptedMidOutput = false;
-      await resolveNvidiaKey();
+      await Promise.all([resolveNvidiaKey(), resolveGeminiKey()]);
       const nvidiaClient = getNvidiaClient();
 
-      // Prune initial context messages if token count is near ~8000 words limit
-      const prunedNimMessages = pruneMessagesForTokenLimit(nimMessages, 8000);
+      // Prune initial context messages if token count is near ~6500 words limit for snappy TTFB
+      const prunedNimMessages = pruneMessagesForTokenLimit(nimMessages, 6500);
 
-      // Separate fast first-token failover deadline from full streaming completion budget so long answers never stop mid-sentence
-      const STREAM_FIRST_TOKEN_TIMEOUT_MS = 8500;
-      const firstTokenDeadline = Date.now() + 20000;
-      const streamCompletionDeadline = Date.now() + 55000;
+      // Fast first-token failover deadlines so AI Pandit Ji replies quickly and never hangs
+      const STREAM_FIRST_TOKEN_TIMEOUT_MS = 4500;
+      const firstTokenDeadline = Date.now() + 9500;
+      const streamCompletionDeadline = Date.now() + 35000;
 
       // Resolve website-wide active model (honors Admin's saved choice across both NVIDIA NIM & Gemini)
       const activeWebsiteModel = await resolveActiveWebsiteAiModel();
       const preferGeminiStream = isGeminiModelName(activeWebsiteModel);
 
-      const nimCandidates = buildFastNimCandidateList(!preferGeminiStream ? activeWebsiteModel : "", 4);
+      const nimCandidates = buildFastNimCandidateList(!preferGeminiStream ? activeWebsiteModel : "", 3);
       const geminiCandidates = buildGeminiCandidateList(preferGeminiStream ? activeWebsiteModel : "", 3);
 
       const usePreparedAnswer = Boolean(primaryBeadAnswer) || (effectiveMode !== "panditji" && (Boolean(precomputedCalc?.handled) || Boolean(mukhiRange)));
-      const streamMaxTokens = effectiveMode === "panditji" ? 6144 : 2400;
+      const streamMaxTokens = effectiveMode === "panditji" ? 3200 : 2048;
 
       // Real-time stream filter to strip hidden <think>...</think> / <reasoning>...</reasoning> blocks before emitting visible chunks
       const createVisibleStreamFilter = () => {
@@ -3543,7 +3543,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
           if (clientDisconnected || remainingBudgetMs < 2000) break;
 
           const isHeavyModel = /550b|253b|deepseek-v4-pro/i.test(modelCandidate);
-          const candidateFirstTokenTimeout = isHeavyModel ? 7000 : STREAM_FIRST_TOKEN_TIMEOUT_MS;
+          const candidateFirstTokenTimeout = isHeavyModel ? 4000 : STREAM_FIRST_TOKEN_TIMEOUT_MS;
 
           const modelAbort = new AbortController();
           const onParentAbort = () => modelAbort.abort(abortController.signal.reason || new Error("Client disconnected"));
@@ -3615,7 +3615,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
                 if (!receivedAnyVisibleChunk) {
                   receivedAnyVisibleChunk = true;
                 }
-                resetCompletionTimer(15000); // Per-chunk stall guard once visible text is flowing
+                resetCompletionTimer(9000); // Fast per-chunk stall guard once visible text is flowing
                 attemptBuffer += visibleDelta;
                 if (!appendToExisting) {
                   fullStreamedText += visibleDelta;
@@ -3687,7 +3687,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
         for (const gModel of geminiCandidates) {
           const remainingBudgetMs = (fullStreamedText.trim() ? streamCompletionDeadline : streamCompletionDeadline) - Date.now();
           if (clientDisconnected || remainingBudgetMs < 2000) break;
-          const attemptTimeoutMs = Math.min(22000, remainingBudgetMs);
+          const attemptTimeoutMs = Math.min(12000, remainingBudgetMs);
           try {
             if (typeof geminiClient.models.generateContentStream === "function") {
               let attemptBuffer = "";
@@ -3700,7 +3700,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
                   model: gModel,
                   contents: gContents,
                   systemInstruction: sysPromptToUse,
-                  timeoutMs: Math.min(11000, remainingBudgetMs),
+                  timeoutMs: Math.min(6000, remainingBudgetMs),
                   signal
                 });
                 let chunkIdleTimer = null;
@@ -3710,7 +3710,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
                   chunkIdleTimer = setTimeout(() => {
                     chunkStalled = true;
                     modelAbort.abort();
-                  }, 16000);
+                  }, 9000);
                 };
                 armChunkGuard();
                 try {
@@ -3917,13 +3917,12 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
             const supplement = `\n\n${continuationReferenceFallback}`;
             fullStreamedText += supplement;
             const suppTokens = supplement.split(/(\s+)/);
-            for (let i = 0; i < suppTokens.length; i += 4) {
+            for (let i = 0; i < suppTokens.length; i += 16) {
               if (clientDisconnected) break;
-              const chunkStr = suppTokens.slice(i, i + 4).join("");
+              const chunkStr = suppTokens.slice(i, i + 16).join("");
               if (chunkStr) {
                 res.write(`data: ${JSON.stringify({ type: "chunk", delta: chunkStr })}\n\n`);
                 res.flush?.();
-                await new Promise((r) => setTimeout(r, 10));
               }
             }
           }
@@ -3939,13 +3938,12 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
             const supplement = `\n\n---\n\n${precomputedPanditJiReference}`;
             fullStreamedText += supplement;
             const suppTokens = supplement.split(/(\s+)/);
-            for (let i = 0; i < suppTokens.length; i += 4) {
+            for (let i = 0; i < suppTokens.length; i += 16) {
               if (clientDisconnected) break;
-              const chunkStr = suppTokens.slice(i, i + 4).join("");
+              const chunkStr = suppTokens.slice(i, i + 16).join("");
               if (chunkStr) {
                 res.write(`data: ${JSON.stringify({ type: "chunk", delta: chunkStr })}\n\n`);
                 res.flush?.();
-                await new Promise((r) => setTimeout(r, 12));
               }
             }
           }
