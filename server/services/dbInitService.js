@@ -73,6 +73,28 @@ export async function ensureDatabaseInitialized() {
       }
     }
 
+    // Remove known bogus gibberish/junk test product "11" (/product/11-49o) if present in MongoDB
+    try {
+      const removedJunk = await Product.deleteMany({
+        $or: [
+          { slug: "11-49o" },
+          { id: "11-49o" },
+          { name: "11", slug: { $regex: /^11-[a-z0-9]{2,5}$/i } }
+        ]
+      });
+      if (removedJunk?.deletedCount > 0) {
+        console.log(`🧹 [DB Init] Removed ${removedJunk.deletedCount} junk test product(s) ('11-49o').`);
+        const { inMemoryStore } = await import("../data/inMemoryStore.js");
+        if (Array.isArray(inMemoryStore.products)) {
+          inMemoryStore.products = inMemoryStore.products.filter(
+            p => !(p?.slug === "11-49o" || p?.id === "11-49o" || (String(p?.name || "").trim() === "11" && /^11-[a-z0-9]{2,5}$/i.test(String(p?.slug || ""))))
+          );
+        }
+      }
+    } catch (junkErr) {
+      console.warn("⚠️ [DB Init] Junk product cleanup notice:", junkErr?.message || junkErr);
+    }
+
     // Slug Migration & Auto-Healing for Existing MongoDB Products (missing, stale, or colliding slugs)
     try {
       const allProductsForSlugCheck = await Product.find({})

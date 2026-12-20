@@ -753,17 +753,34 @@ function stripThinkingAndReasoning(raw) {
 }
 
 const MODEL_IDENTITY_LEAK_PATTERNS = [
-  /मैं\s+(?:एक\s+)?नेमोट्रॉन\s+हूँ/i,
-  /मुझे\s+नेमोट्रॉन\s+के\s+(?:रूप|नाम)\s+से/i,
-  /नेमोट्रॉन\s+(?:के\s+रूप|के\s+नाम|नामक|मॉडल)/i,
-  /nvidia\s*(?:के\s+शोधकर्ताओं|द्वारा\s+(?:विकसित|प्रशिक्षित|निर्मित)|शोधकर्ताओं)/i,
-  /एक\s+भाषा\s+मॉडल\s+(?:जिसे|हूँ\s+जिसे)\s*(?:nvidia|google|openai|meta|deepseek|mistral|anthropic)/i,
+  /नेमोट्रॉन/i,
+  /\bnemotron\b/i,
+  /nvidia\s*(?:के\s*शोध|द्वारा|रिसर्च|मॉडल|$)/i,
+  /मेरा\s+निर्माण\s+(?:nvidia|openai|google|meta|deepseek|mistral)/i,
+  /(?:एरा|ऑरा|aura)\s*रुद्राक्ष\s*के\s*लिए\s*एक\s*भाषा\s*मॉडल/i,
+  /एक\s+भाषा\s+मॉडल\s*(?:हूँ|जिसे|है)?/i,
+  /भाषा\s*मॉडल\s*हूँ/i,
   /\bi\s*(?:am|'m)\s+(?:nemotron|llama|deepseek|mistral|chatgpt|gpt-?\d|claude)\b/i,
   /\b(?:trained|developed|created|built|made)\s+by\s+(?:nvidia|openai|meta|deepseek|mistral|anthropic)(?:\s+researchers)?\b/i,
-  /\balso\s+known\s+as\s+nemotron\b/i,
-  /\bas\s+(?:a\s+large\s+language\s+model|an\s+ai\s+language\s+model)\b/i,
-  /मेरा\s+निर्माण\s+(?:nvidia|openai|google|meta|deepseek|mistral)\s*(?:के\s+शोधकर्ताओं)?\s*द्वारा/i
+  /\bas\s+(?:a\s+large\s+language\s+model|an\s+ai\s+language\s+model)\b/i
 ];
+
+export function isContinuationPromptText(raw = "") {
+  const s = String(raw || "");
+  if (!s) return false;
+  return /कृपया\s+पिछले\s+उत्तर\s+को|जहाँ\s+से\s+रुका\s+था|please\s+continue\s+the\s+rest|seamlessly\s+right\s+from\s+where\s+it\s+stopped|without\s+repeating\s+any\s+previous\s+text/i.test(s);
+}
+
+export function isJunkOrDemoProduct(p) {
+  if (!p || typeof p !== "object") return true;
+  const name = String(p.name || "").trim();
+  const slug = String(p.slug || "").trim().toLowerCase();
+  const id = String(p.id || "").trim().toLowerCase();
+  if (!name || /^\d{1,3}$/.test(name)) return true;
+  if (slug === "11-49o" || id === "11-49o") return true;
+  if (/^(?:test|demo|sample|dummy)\s*(?:product|item|bead)?$/i.test(name)) return true;
+  return false;
+}
 
 export function hasModelIdentityLeak(raw = "") {
   const s = String(raw || "");
@@ -863,14 +880,26 @@ export function detectStreamRepetitionLoop(accumulated = "") {
 
 export function sanitizeModelIdentityLeaks(raw = "", mode = "standard") {
   if (!raw || typeof raw !== "string") return "";
-  if (!hasModelIdentityLeak(raw)) return raw;
+  let working = raw;
 
-  const isPandit = mode === "panditji" || /पंडित|कुंडली|रुद्राक्ष|राशि|नक्षत्र|महादशा/i.test(raw);
+  if (isContinuationPromptText(working)) {
+    working = working.replace(/आपके\s+प्रश्न\s*[""'*(]*\s*कृपया\s+पिछले\s+उत्तर\s+को[\s\S]*?(?:without\s+repeating\s+any\s+previous\s+text\)?\.?[""'*)]*\s*के\s+संदर्भ\s+में:?\s*)/gi, "");
+    working = working.replace(/कृपया\s+पिछले\s+उत्तर\s+को[\s\S]*?without\s+repeating\s+any\s+previous\s+text\)?\.?/gi, "");
+  }
+
+  // Strip cached gibberish demo/junk product bullet for 11-49o
+  working = working.replace(/^[•*-]\s*\*\*\[11\]\(\/product\/11-49o\)\*\*[^\n]*\n?/gim, "");
+
+  if (!hasModelIdentityLeak(working)) return working.trim();
+
+  const isPandit = mode === "panditji" || /पंडित|कुंडली|रुद्राक्ष|राशि|नक्षत्र|महादशा/i.test(working);
   const defaultAuraIntro = isPandit
     ? "नमस्ते! 🙏 मैं **AI पंडित जी (Aura AI)** हूँ — **Aura Rudraksha** का वैदिक ज्योतिष व सिद्ध नेपाली रुद्राक्ष मार्गदर्शक।\n\nमैं आपकी **जन्म कुंडली विश्लेषण (नवग्रह, 12 भाव, विंशोत्तरी महादशा)**, जीवन की समस्याओं के शास्त्रीय समाधान और कुंडली-प्रमाणित **नेपाली रुद्राक्ष** के चुनाव में सहायता कर सकता हूँ।\n\nकृपया अपना प्रश्न पूछें या अपनी **जन्म तिथि, जन्म समय और जन्म स्थान** साझा करें।"
     : "नमस्ते! 🙏 मैं **Aura AI** हूँ — **Aura Rudraksha** का व्यक्तिगत शॉपिंग और वैदिक रुद्राक्ष सहायक।\n\nमैं आपको असली **नेपाली रुद्राक्ष (1–21 मुखी)**, जाप माला, लाइव कीमतें, ऑफ़र और ऑर्डर ट्रैकिंग में मदद कर सकता हूँ। बताइए, आज मैं आपकी क्या सहायता करूँ?";
 
-  const keptBlocks = raw
+  const separated = working.replace(/\s*(🙏\s*\*\*हर हर महादेव!)/g, "\n\n$1");
+
+  const keptBlocks = separated
     .split(/\n{2,}/)
     .map((b) => b.trim())
     .filter((block) => {
@@ -878,6 +907,7 @@ export function sanitizeModelIdentityLeaks(raw = "", mode = "standard") {
       if (hasModelIdentityLeak(block)) return false;
       if (/मैं\s+कैसे\s+मदद\s+कर\s+सकता\s+हूँ\??$/i.test(block) && block.length < 40) return false;
       if (/मुझे\s+खुशी\s+है\s+कि\s+मेरा\s+स्वरूप/i.test(block)) return false;
+      if (/^🙏\s*\*\*हर हर महादेव!\s*के\s*संदर्भ\s*में/i.test(block)) return false;
       return true;
     })
     .filter((b) => !(b.length < 22 && /^(?:मैं|मुझे|आप|हम|यह)\b/.test(b) && !/[।.!?]$/.test(b)));
@@ -2343,8 +2373,15 @@ export function generateSmartCustomerFallbackResponse(message = "", matchedProdu
     return generateNonKundaliPanditJiGuidance(cleanUserMsg, allStoreProds);
   }
 
-  // Helper to find real products from catalog or matched products
-  const pool = (allStoreProds && allStoreProds.length > 0) ? allStoreProds : matchedProducts;
+  // Never echo an internal auto-continuation directive back verbatim
+  if (isContinuationPromptText(cleanUserMsg)) {
+    return "🙏 आशा है यह मार्गदर्शन आपके लिए उपयोगी रहा। किसी भी अन्य प्रश्न, कुंडली विश्लेषण या सिद्ध नेपाली रुद्राक्ष की जानकारी के लिए निस्संकोच पूछें!";
+  }
+
+  // Helper to find real non-junk products from catalog or matched products
+  const rawPool = (allStoreProds && allStoreProds.length > 0) ? allStoreProds : matchedProducts;
+  const pool = rawPool.filter(p => !isJunkOrDemoProduct(p));
+  const cleanMatched = matchedProducts.filter(p => !isJunkOrDemoProduct(p));
   const findInCatalog = (regex) => pool.find(p => regex.test(p.name || "") || regex.test(p.slug || "") || regex.test(p.category || ""));
 
   // 1. Spatika / Sphatik Mala / Crystal Mala
@@ -2468,8 +2505,8 @@ export function generateSmartCustomerFallbackResponse(message = "", matchedProdu
   }
 
   // 12. General Products Match fallback
-  if (matchedProducts.length > 0) {
-    return `🙏 **हर हर महादेव! आपके प्रश्न "${cleanUserMsg || 'Store Catalog'}" के अनुसार प्रामाणिक चयन:**\n\n${matchedProducts.slice(0, 6).map(p => `• **[${p.name}](/product/${p.slug || p.id})** — **₹${Number(p.price).toLocaleString("en-IN")}**\n  *(100% शुद्ध नेपाली • वैदिक अभिमंत्रित • लैब सर्टिफाइड)*`).join("\n\n")}${couponFooter}\n\n👇 प्रीव्यू खोलकर उपलब्धता देखें और ऑर्डर करें।\n\n[AURA_KEYWORDS]: सिद्ध उत्पाद | 1 से 14 मुखी | स्टोर चयन | प्रामाणिक ऑरा रुद्राक्ष`;
+  if (cleanMatched.length > 0) {
+    return `🙏 **हर हर महादेव! आपके प्रश्न "${cleanUserMsg || 'Store Catalog'}" के अनुसार प्रामाणिक चयन:**\n\n${cleanMatched.slice(0, 6).map(p => `• **[${p.name}](/product/${p.slug || p.id})** — **₹${Number(p.price).toLocaleString("en-IN")}**\n  *(100% शुद्ध नेपाली • वैदिक अभिमंत्रित • लैब सर्टिफाइड)*`).join("\n\n")}${couponFooter}\n\n👇 प्रीव्यू खोलकर उपलब्धता देखें और ऑर्डर करें।\n\n[AURA_KEYWORDS]: सिद्ध उत्पाद | 1 से 14 मुखी | स्टोर चयन | प्रामाणिक ऑरा रुद्राक्ष`;
   }
 
   // 13. Greeting & Default comprehensive helpful reply
@@ -4241,10 +4278,12 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
       // If streaming could not produce output, generate and stream instant smart customer fallback
       if (!streamSucceeded && !clientDisconnected) {
         let fallbackText = "";
-        if (effectiveMode === "panditji") {
-          if (isContinuation && continuationReferenceFallback) {
-            fallbackText = continuationReferenceFallback;
-          } else if (calculatedKundaliData) {
+        if (isContinuation) {
+          fallbackText = (continuationReferenceFallback && continuationReferenceFallback.trim().length > 40)
+            ? continuationReferenceFallback
+            : "🙏 आशा है यह मार्गदर्शन आपके लिए उपयोगी रहा। किसी भी अन्य प्रश्न, कुंडली विश्लेषण या सिद्ध नेपाली रुद्राक्ष सहायता के लिए निस्संकोच पूछें!";
+        } else if (effectiveMode === "panditji") {
+          if (calculatedKundaliData) {
             fallbackText = precomputedPanditJiReference || calculatedKundaliData.astronomicalKundali?.panditJiDiagnosis?.fullPanditJiReportMarkdown || "";
           } else if (astroIntent.type === "authenticity_verification") {
             fallbackText = `🙏 **प्रणाम भक्त! हर हर महादेव।**\n\nआपकी यह बात शत-प्रतिशत सत्य एवं सराहनीय है — **बिना जन्म कुंडली देखे किसी को भी कोई भी रुद्राक्ष या फलादेश बताना अनुचित और फर्जी (Fake) है।**\n\nऑरा रुद्राक्ष पर हम किसी भी जातक को कोई सामान्य, मनगढ़ंत या फर्जी रुद्राक्ष कभी नहीं थोपते। वैदिक ज्योतिष (महर्षि पाराशर के बृहत्पाराशर होरा शास्त्र एवं शिव पुराण) का सर्वोच्च नियम है कि प्रत्येक व्यक्ति का रुद्राक्ष उसकी **जन्म तिथि (DOB)**, **जन्म समय (Time)** और **जन्म स्थान (Place)** से बनने वाले शुद्ध खगोलीय लग्न, चंद्र राशि और सक्रिय विंशोत्तरी महादशा देखकर ही तय किया जाता है।\n\n👇 **कृपया नीचे दिए गए फॉर्म में अपनी जन्म जानकारी दर्ज करें या चैट में लिखें:**\n• **जन्म तिथि (Date of Birth)** — उदा. 15-08-1995\n• **जन्म समय (Birth Time)** — उदा. 10:30 AM\n• **जन्म स्थान (Birth City)** — उदा. जयपुर, राजस्थान\n\nजैसे ही आप अपना विवरण देंगे, मैं तुरंत आपकी संपूर्ण 11-खंडीय प्रामाणिक वैदिक कुंडली (सभी 9 ग्रह, 12 भाव, पंचांग, अवकहड़ा, विंशोत्तरी दशा, वर्तमान परेशानियों का कारण व समाधान) बनाकर वही सिद्ध नेपाली रुद्राक्ष बताऊँगा जो सीधे आपकी कुंडली से प्रमाणित होगा।`;

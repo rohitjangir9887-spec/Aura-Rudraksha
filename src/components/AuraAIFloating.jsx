@@ -1147,6 +1147,9 @@ export function AuraAIFloating() {
       return;
     }
     const baseText = targetMsg.text || "";
+    if (/नेमोट्रॉन|nemotron|nvidia\s*(?:के\s*शोध|द्वारा)|एक\s+भाषा\s+मॉडल|भाषा\s*मॉडल\s*हूँ/i.test(baseText)) {
+      return;
+    }
 
     const prompt = "कृपया पिछले उत्तर को जहाँ से रुका था, वहीं से बिना कोई प्रारंभिक वाक्य या नमस्कार दोहराए आगे जारी रखें और पूरा करें। यदि उत्तर पहले ही पूर्ण हो चुका है, तो कुछ भी दोहराएं नहीं। (Please continue the rest of the answer seamlessly right from where it stopped without repeating any previous text).";
 

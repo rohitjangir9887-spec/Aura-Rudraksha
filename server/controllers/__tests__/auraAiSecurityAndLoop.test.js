@@ -5,6 +5,8 @@ import {
   collapseRepeatedText,
   detectStreamRepetitionLoop,
   hasModelIdentityLeak,
+  isContinuationPromptText,
+  isJunkOrDemoProduct,
   sanitizeModelIdentityLeaks,
   sanitizePublicAiSettings,
   getAuraAISettings
@@ -150,6 +152,23 @@ describe("Aura AI — Repetition Loop, Identity Leak & Security Fixes", () => {
       expect(r2.status).toBe(401);
     } finally {
       server.close();
+    }
+  });
+
+  it("cleans truncated NVIDIA/Nemotron glued with echoed continuation prompt and strips junk 11-49o product", () => {
+    const pasted = `नमस्ते! 🙏 मुझे समझ में आया है कि आप एक पौधे या नेमोट्रॉन के बारे में एक तस्वीर मांग रहे हैं। मैं एरा रुद्राक्ष के लिए एक भाषा मॉडल हूँ, और मेरा निर्माण NVIDIA के शोध 🙏 **हर हर महादेव! आपके प्रश्न "कृपया पिछले उत्तर को जहाँ से रुका था, वहीं से बिना कोई प्रारंभिक वाक्य या नमस्कार दोहराए आगे जारी रखें और पूरा करें। यदि उत्तर पहले ही पूर्ण हो चुका है, तो कुछ भी दोहराएं नहीं। (Please continue the rest of the answer seamlessly right from where it stopped without repeating any previous text)." के संदर्भ में:** मैं आपकी इन सभी बातों में तुरंत मदद कर सकता हूँ:\n• **[11](/product/11-49o)** — **₹1,499**\n• **[5 Mukhi Rudraksha (Nepali)](/product/5-mukhi-rudraksha-nepali)** — **₹499**`;
+
+    expect(hasModelIdentityLeak(pasted)).toBe(true);
+    expect(isContinuationPromptText(pasted)).toBe(true);
+    expect(isJunkOrDemoProduct({ name: "11", slug: "11-49o", price: 1499 })).toBe(true);
+    expect(isJunkOrDemoProduct({ name: "11 Mukhi Rudraksha", slug: "11-mukhi-nepali-rudraksha", price: 4999 })).toBe(false);
+
+    const serverClean = cleanServerAiText(pasted, "panditji");
+    const clientClean = sanitizeCustomerText(pasted);
+    for (const out of [serverClean, clientClean]) {
+      expect(out).not.toMatch(/nemotron|नेमोट्रॉन|nvidia|भाषा\s*मॉडल/i);
+      expect(out).not.toContain("कृपया पिछले उत्तर को");
+      expect(out).not.toContain("11-49o");
     }
   });
 });

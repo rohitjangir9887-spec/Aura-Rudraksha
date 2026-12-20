@@ -107,17 +107,23 @@ export function cleanDevanagariAndForeignCharacters(text) {
 }
 
 const MODEL_IDENTITY_LEAK_PATTERNS = [
-  /मैं\s+(?:एक\s+)?नेमोट्रॉन\s+हूँ/i,
-  /मुझे\s+नेमोट्रॉन\s+के\s+(?:रूप|नाम)\s+से/i,
-  /नेमोट्रॉन\s+(?:के\s+रूप|के\s+नाम|नामक|मॉडल)/i,
-  /nvidia\s*(?:के\s+शोधकर्ताओं|द्वारा\s+(?:विकसित|प्रशिक्षित|निर्मित)|शोधकर्ताओं)/i,
-  /एक\s+भाषा\s+मॉडल\s+(?:जिसे|हूँ\s+जिसे)\s*(?:nvidia|google|openai|meta|deepseek|mistral|anthropic)/i,
+  /नेमोट्रॉन/i,
+  /\bnemotron\b/i,
+  /nvidia\s*(?:के\s*शोध|द्वारा|रिसर्च|मॉडल|$)/i,
+  /मेरा\s+निर्माण\s+(?:nvidia|openai|google|meta|deepseek|mistral)/i,
+  /(?:एरा|ऑरा|aura)\s*रुद्राक्ष\s*के\s*लिए\s*एक\s*भाषा\s*मॉडल/i,
+  /एक\s+भाषा\s+मॉडल\s*(?:हूँ|जिसे|है)?/i,
+  /भाषा\s*मॉडल\s*हूँ/i,
   /\bi\s*(?:am|'m)\s+(?:nemotron|llama|deepseek|mistral|chatgpt|gpt-?\d|claude)\b/i,
   /\b(?:trained|developed|created|built|made)\s+by\s+(?:nvidia|openai|meta|deepseek|mistral|anthropic)(?:\s+researchers)?\b/i,
-  /\balso\s+known\s+as\s+nemotron\b/i,
-  /\bas\s+(?:a\s+large\s+language\s+model|an\s+ai\s+language\s+model)\b/i,
-  /मेरा\s+निर्माण\s+(?:nvidia|openai|google|meta|deepseek|mistral)\s*(?:के\s+शोधकर्ताओं)?\s*द्वारा/i
+  /\bas\s+(?:a\s+large\s+language\s+model|an\s+ai\s+language\s+model)\b/i
 ];
+
+export function isContinuationPromptText(raw = "") {
+  const s = String(raw || "");
+  if (!s) return false;
+  return /कृपया\s+पिछले\s+उत्तर\s+को|जहाँ\s+से\s+रुका\s+था|please\s+continue\s+the\s+rest|seamlessly\s+right\s+from\s+where\s+it\s+stopped|without\s+repeating\s+any\s+previous\s+text/i.test(s);
+}
 
 export function hasModelIdentityLeak(raw = "") {
   const s = String(raw || "");
@@ -195,14 +201,26 @@ export function collapseRepeatedText(raw = "") {
 
 export function sanitizeModelIdentityLeaks(raw = "", mode = "standard") {
   if (!raw || typeof raw !== "string") return "";
-  if (!hasModelIdentityLeak(raw)) return raw;
+  let working = raw;
 
-  const isPandit = mode === "panditji" || /पंडित|कुंडली|रुद्राक्ष|राशि|नक्षत्र|महादशा/i.test(raw);
+  if (isContinuationPromptText(working)) {
+    working = working.replace(/आपके\s+प्रश्न\s*[""'*(]*\s*कृपया\s+पिछले\s+उत्तर\s+को[\s\S]*?(?:without\s+repeating\s+any\s+previous\s+text\)?\.?[""'*)]*\s*के\s+संदर्भ\s+में:?\s*)/gi, "");
+    working = working.replace(/कृपया\s+पिछले\s+उत्तर\s+को[\s\S]*?without\s+repeating\s+any\s+previous\s+text\)?\.?/gi, "");
+  }
+
+  // Strip cached gibberish demo/junk product bullet for 11-49o
+  working = working.replace(/^[•*-]\s*\*\*\[11\]\(\/product\/11-49o\)\*\*[^\n]*\n?/gim, "");
+
+  if (!hasModelIdentityLeak(working)) return working.trim();
+
+  const isPandit = mode === "panditji" || /पंडित|कुंडली|रुद्राक्ष|राशि|नक्षत्र|महादशा/i.test(working);
   const defaultAuraIntro = isPandit
     ? "नमस्ते! 🙏 मैं **AI पंडित जी (Aura AI)** हूँ — **Aura Rudraksha** का वैदिक ज्योतिष व सिद्ध नेपाली रुद्राक्ष मार्गदर्शक।\n\nमैं आपकी **जन्म कुंडली विश्लेषण (नवग्रह, 12 भाव, विंशोत्तरी महादशा)**, जीवन की समस्याओं के शास्त्रीय समाधान और कुंडली-प्रमाणित **नेपाली रुद्राक्ष** के चुनाव में सहायता कर सकता हूँ।\n\nकृपया अपना प्रश्न पूछें या अपनी **जन्म तिथि, जन्म समय और जन्म स्थान** साझा करें।"
     : "नमस्ते! 🙏 मैं **Aura AI** हूँ — **Aura Rudraksha** का व्यक्तिगत शॉपिंग और वैदिक रुद्राक्ष सहायक।\n\nमैं आपको असली **नेपाली रुद्राक्ष (1–21 मुखी)**, जाप माला, लाइव कीमतें, ऑफ़र और ऑर्डर ट्रैकिंग में मदद कर सकता हूँ। बताइए, आज मैं आपकी क्या सहायता करूँ?";
 
-  const keptBlocks = raw
+  const separated = working.replace(/\s*(🙏\s*\*\*हर हर महादेव!)/g, "\n\n$1");
+
+  const keptBlocks = separated
     .split(/\n{2,}/)
     .map((block) => block.trim())
     .filter((block) => {
@@ -210,6 +228,7 @@ export function sanitizeModelIdentityLeaks(raw = "", mode = "standard") {
       if (hasModelIdentityLeak(block)) return false;
       if (/मैं\s+कैसे\s+मदद\s+कर\s+सकता\s+हूँ\??$/i.test(block) && block.length < 40) return false;
       if (/मुझे\s+खुशी\s+है\s+कि\s+मेरा\s+स्वरूप/i.test(block)) return false;
+      if (/^🙏\s*\*\*हर हर महादेव!\s*के\s*संदर्भ\s*में/i.test(block)) return false;
       return true;
     });
 
