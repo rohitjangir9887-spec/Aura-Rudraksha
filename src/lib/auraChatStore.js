@@ -3,6 +3,7 @@
 
 const STORAGE_KEY_MSGS_STANDARD = "aura_ai_unified_chat_history_standard";
 const STORAGE_KEY_MSGS_PANDITJI = "aura_ai_unified_chat_history_panditji";
+const STORAGE_KEY_MSGS_STUDY = "aura_ai_unified_chat_history_study";
 const STORAGE_KEY_CONV_ID = "aura_ai_active_conv_id";
 
 // Migrate legacy chat key to standard key if present
@@ -23,7 +24,8 @@ let _pendingTrigger = null;
 // High performance in-memory message cache & debounced disk sync to prevent touch freezing during streaming
 const _messagesCache = {
   standard: null,
-  panditji: null
+  panditji: null,
+  study: null
 };
 let _saveDebounceTimer = null;
 const _pendingSaveModes = new Set();
@@ -42,6 +44,19 @@ const DEFAULT_INITIAL_MESSAGE_STANDARD = {
     "✨ फ्री कुंडली व राशि अनुसार रुद्राक्ष",
     "🎁 आज के एक्टिव डिस्काउंट कूपन",
     "📦 मेरा ऑर्डर ट्रैक करें"
+  ],
+  timestamp: new Date().toISOString()
+};
+
+const DEFAULT_INITIAL_MESSAGE_STUDY = {
+  id: "init_welcome_study",
+  sender: "ai",
+  text: "🎓 **Study with Aura में आपका स्वागत है!**\n\nयहाँ पढ़ाई, रिसर्च और नोट्स पर **कोई विषय प्रतिबंध नहीं है** — Maths, Science, Coding, History, Geography, Polity, UPSC/JEE/NEET/SSC, Boards, Essay, Quiz, Diagrams या **PDF Notes** कुछ भी पूछें!\n\n✨ *Free Research Sources · Multi-Model Verified Answers · Educational Photos · Instant PDF Export*",
+  quickReplies: [
+    "Photosynthesis को diagram और notes के साथ समझाओ",
+    "Newton's 3 laws + JEE level 5 MCQs दो",
+    "Python vs JavaScript table comparison notes का PDF बनाओ",
+    "Indian Constitution Fundamental Rights summary"
   ],
   timestamp: new Date().toISOString()
 };
@@ -142,10 +157,12 @@ export const auraChatStore = {
       const uid = this.getCurrentUserUid();
       localStorage.removeItem(`aura_ai_chat_standard_${uid}`);
       localStorage.removeItem(`aura_ai_chat_panditji_${uid}`);
+      localStorage.removeItem(`aura_ai_chat_study_${uid}`);
       localStorage.removeItem(`aura_ai_birth_details_${uid}`);
       localStorage.removeItem(`aura_ai_active_conv_${uid}`);
       localStorage.removeItem(STORAGE_KEY_MSGS_STANDARD);
       localStorage.removeItem(STORAGE_KEY_MSGS_PANDITJI);
+      localStorage.removeItem(STORAGE_KEY_MSGS_STUDY);
       localStorage.removeItem(STORAGE_KEY_CONV_ID);
       localStorage.removeItem("aura_ai_unified_chat_history");
     } catch (_) {}
@@ -608,7 +625,7 @@ export const auraChatStore = {
 
       // Only archive if there is at least one meaningful interaction beyond default greeting
       const userMsgs = (currentMsgs || []).filter(
-        (m) => m.sender === "user" || (m.sender === "ai" && !m.id?.startsWith("init_welcome") && !m.id?.startsWith("init_panditji") && !m.id?.startsWith("init_standard"))
+        (m) => m.sender === "user" || (m.sender === "ai" && !m.id?.startsWith("init_welcome") && !m.id?.startsWith("init_panditji") && !m.id?.startsWith("init_standard") && !m.id?.startsWith("init_study"))
       );
 
       if (!userMsgs || userMsgs.length === 0) {
@@ -629,7 +646,7 @@ export const auraChatStore = {
         title = title.slice(0, 52) + "...";
       }
       if (!title) {
-        title = mode === "panditji" ? "🕉️ वैदिक ज्योतिष व कुंडली परामर्श" : "📿 सिद्ध रुद्राक्ष परामर्श";
+        title = mode === "study" ? "🎓 Study with Aura Session" : (mode === "panditji" ? "🕉️ वैदिक ज्योतिष व कुंडली परामर्श" : "📿 सिद्ध रुद्राक्ष परामर्श");
       }
 
       const activeBirth = this.getVerifiedBirthDetails();
@@ -663,11 +680,12 @@ export const auraChatStore = {
 
   getStorageKey(mode = "standard") {
     const uid = this.getCurrentUserUid();
-    const prefix = mode === "panditji" ? "aura_ai_chat_panditji" : "aura_ai_chat_standard";
+    const prefix = mode === "study" ? "aura_ai_chat_study" : (mode === "panditji" ? "aura_ai_chat_panditji" : "aura_ai_chat_standard");
     return `${prefix}_${uid}`;
   },
 
   getDefaultInitialMessage(mode = "standard") {
+    if (mode === "study") return DEFAULT_INITIAL_MESSAGE_STUDY;
     return mode === "panditji" ? DEFAULT_INITIAL_MESSAGE_PANDITJI : DEFAULT_INITIAL_MESSAGE_STANDARD;
   },
 
@@ -829,7 +847,18 @@ export const auraChatStore = {
     }
 
     const customTopicLine = options.topic ? `\n\n📌 विषय: **${String(options.topic).trim()}**` : "";
-    const welcomeMessage = mode === "panditji" ? {
+    const welcomeMessage = mode === "study" ? {
+      id: "init_study_" + Date.now(),
+      sender: "ai",
+      text: `🎓 **नया Study with Aura सत्र शुरू हो गया है!**${customTopicLine}\n\nकोई भी विषय, कितना भी बड़ा प्रश्न, रिसर्च, Photo/Diagram, Quiz या PDF नोट्स पूछें — यहाँ कोई विषय सीमा नहीं है।`,
+      quickReplies: [
+        "Photosynthesis notes + diagram PDF बनाओ",
+        "Quadratic Equations step-by-step + 5 MCQs",
+        "World War II timeline summary",
+        "Data Structures Flashcards बनाओ"
+      ],
+      timestamp: new Date().toISOString()
+    } : mode === "panditji" ? {
       id: "init_panditji_" + Date.now(),
       sender: "ai",
       text: `Namaste Devotee 🙏 Main AI Panditji (🕉️) hoon. Nayi consultation shuru ho gayi hai.${customTopicLine}\n\nAap apni marzi se kuch bhi pooch sakte hain — chahe simple baat ho, gyaan charcha ho, ya poori 11-bhag ki Kundali & Rudraksha report.`,
@@ -1026,7 +1055,7 @@ export const auraChatStore = {
   },
 
   setMode(mode = "standard") {
-    currentActiveMode = mode === "panditji" ? "panditji" : "standard";
+    currentActiveMode = mode === "study" ? "study" : (mode === "panditji" ? "panditji" : "standard");
     try {
       window.dispatchEvent(new CustomEvent("aura_ai_mode_change", { detail: currentActiveMode }));
     } catch (_) {}

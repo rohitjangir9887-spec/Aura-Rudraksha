@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { AuraUsageStatsCard } from "./AuraUsageStatsCard";
 import {
   MessagesSquare,
   Compass,
@@ -26,6 +27,7 @@ import {
   Maximize2,
   Minimize2,
   Notebook,
+  GraduationCap,
   X,
   Package,
   Gift,
@@ -54,6 +56,7 @@ export function AuraCommandDock({
   onSendQuickPrompt,
   dynamicSuggestions = [],
   onOpenNotes, // optional (floating notepad)
+  onOpenStudy, // optional (Study with Aura workspace mode)
   notesCount = 0,
   isFullWindow = false,
   onToggleFullWindow // optional (floating full-window toggle)
@@ -445,6 +448,23 @@ export function AuraCommandDock({
                       </div>
                     </button>
                   )}
+
+                  {onOpenStudy && (
+                    <button
+                      type="button"
+                      onClick={() => closeAndRun(onOpenStudy)}
+                      className="aura-dock-tile col-span-2"
+                    >
+                      <span className="aura-dock-tile-ico is-active">
+                        <GraduationCap size={14} strokeWidth={2.2} />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="aura-dock-tile-title">Study with Aura</div>
+                        <div className="aura-dock-tile-desc">पढ़ाई, multi-model रिसर्च, diagrams & instant PDF notes</div>
+                      </div>
+                      <ChevronRight size={14} className="shrink-0 text-[#887565] self-center" />
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -661,6 +681,8 @@ export function AuraCommandDock({
                     );
                   })}
                 </div>
+
+                <AuraUsageStatsCard compact />
 
                 {dynamicSuggestions.length > 0 && (
                   <div className="pt-2 border-t border-[#E9D9C5] space-y-1.5">

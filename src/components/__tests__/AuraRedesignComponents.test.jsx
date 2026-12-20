@@ -111,7 +111,7 @@ describe("Aura AI + AI Panditji Redesigned Components", () => {
     expect(container.textContent).toContain("1 Mukhi Rudraksha धारण विधि व बीज मंत्र");
     expect(container.textContent).toContain("कुंडली अनुसार 1 Mukhi Rudraksha लाभ");
     expect(container.textContent).toContain("सिद्ध 1 Mukhi Rudraksha स्टोर में देखें");
-    expect(container.textContent).toContain("विशोंत्तरी महादशा व ग्रह उपाय");
+    expect(container.textContent).toContain("विंशोत्तरी महादशा व ग्रह उपाय");
 
     const trigger = container.querySelector(".aura-suggest-accordion-trigger");
     expect(trigger.getAttribute("aria-expanded")).toBe("true");

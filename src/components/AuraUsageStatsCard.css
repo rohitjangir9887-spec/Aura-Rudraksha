@@ -1,0 +1,235 @@
+.aura-usage-card {
+  margin-top: 8px;
+  padding: 9px 10px;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #fffdf9 0%, #f8efe1 100%);
+  border: 1px solid #e3ccb0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #2b170d;
+}
+
+.aura-usage-card.is-compact {
+  padding: 8px 9px;
+  gap: 6px;
+}
+
+.aura-usage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.aura-usage-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #2b170d;
+}
+
+.aura-usage-unlimited-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #ecfdf3;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.aura-usage-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.aura-usage-kpi {
+  padding: 5px 4px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid #ead7bf;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  line-height: 1.15;
+}
+
+.aura-usage-kpi-label {
+  font-size: 9px;
+  font-weight: 600;
+  color: #7c5c49;
+}
+
+.aura-usage-kpi-val {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #2b170d;
+  margin-top: 2px;
+}
+
+.aura-usage-kpi-sub {
+  font-size: 8.5px;
+  color: #8b6d5c;
+  margin-top: 1px;
+}
+
+.aura-usage-graph-wrap {
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid #ead9c4;
+}
+
+.aura-usage-graph-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #6f5243;
+  margin-bottom: 5px;
+}
+
+.aura-usage-bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  height: 46px;
+  align-items: end;
+}
+
+.aura-usage-bar-col {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.aura-usage-bar-track {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.aura-usage-bar-fill {
+  width: 68%;
+  min-width: 8px;
+  max-width: 18px;
+  border-radius: 4px 4px 2px 2px;
+  background: linear-gradient(180deg, #c99a45 0%, #a54d2b 100%);
+  transition: height 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.aura-usage-bar-fill.is-today {
+  background: linear-gradient(180deg, #e07b39 0%, #7d250d 100%);
+  box-shadow: 0 2px 6px rgba(165, 77, 43, 0.28);
+}
+
+.aura-usage-bar-fill.is-empty {
+  background: #e9d9c5;
+}
+
+.aura-usage-bar-lbl {
+  font-size: 8.5px;
+  color: #826554;
+  line-height: 1;
+}
+
+.aura-usage-bar-lbl.is-today {
+  color: #7d250d;
+  font-weight: 700;
+}
+
+.aura-usage-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.aura-usage-mode-bar {
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #eadac5;
+  display: flex;
+}
+
+.aura-usage-mode-bar .seg-quick { background: #c99a45; }
+.aura-usage-mode-bar .seg-pandit { background: #8c2b10; }
+.aura-usage-mode-bar .seg-study { background: #1d6f5c; }
+
+.aura-usage-mode-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 9.5px;
+  color: #6b4e3d;
+  font-weight: 600;
+}
+
+.aura-usage-mode-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.aura-usage-mode-legend i {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.aura-usage-mode-legend .dot-quick { background: #c99a45; }
+.aura-usage-mode-legend .dot-pandit { background: #8c2b10; }
+.aura-usage-mode-legend .dot-study { background: #1d6f5c; }
+
+.aura-usage-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.aura-usage-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid #dec5a8;
+  background: rgba(255, 255, 255, 0.88);
+  color: #4a2511;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.aura-usage-action-btn:hover {
+  background: #faebcf;
+  border-color: #c99a45;
+}
+
+.aura-usage-action-btn:active {
+  transform: scale(0.95);
+}
+
+.aura-usage-action-btn.is-copied {
+  background: #ecfdf3;
+  border-color: #86efac;
+  color: #166534;
+}

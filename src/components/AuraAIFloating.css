@@ -344,3 +344,135 @@
   #aura-ai-floating-panel .aura-ai-header { padding-inline: 8px 4px; }
   #aura-ai-floating-panel .aura-ai-header .aura-ai-header-actions { gap: 0 !important; }
 }
+
+/* =========================================================
+   Smooth GPU Animations: Processing, Writing, Send, Click, Copy
+   & Dynamic Rotating Suggested Actions UI
+   ========================================================= */
+.aura-suggest-accordion-headrow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.aura-suggest-accordion-headrow .aura-suggest-accordion-trigger {
+  flex: 1;
+  min-width: 0;
+}
+
+.aura-suggest-shuffle-btn {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 999px;
+  border: 1px solid #e2cbb0;
+  background: rgba(255, 252, 246, 0.92);
+  color: #6b2a0c;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.aura-suggest-shuffle-btn:hover {
+  background: #faebcf;
+  border-color: #c99a45;
+}
+
+.aura-suggest-shuffle-btn:active {
+  transform: scale(0.9);
+}
+
+.aura-suggest-shuffle-btn.is-spinning svg {
+  animation: auraSpinOnce 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes auraSpinOnce {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  /* Staggered suggestion pill entrance */
+  .aura-suggest-row-animated {
+    animation: auraSuggestRise 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .aura-suggest-row-animated:hover {
+    transform: translateX(2px);
+    box-shadow: 0 3px 10px rgba(140, 43, 16, 0.08);
+  }
+
+  .aura-suggest-row-animated:active {
+    transform: scale(0.97);
+  }
+
+  @keyframes auraSuggestRise {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* User message snappy send pop-in */
+  .aura-ai-msg-user,
+  .aura-ai-page-msg.user-msg {
+    animation: auraUserSendPop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes auraUserSendPop {
+    from { opacity: 0; transform: translateY(8px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  /* AI inline processing / thinking gentle glow pulse */
+  .aura-ai-inline-thinking {
+    animation: auraThinkingPulse 1.4s ease-in-out infinite;
+  }
+
+  @keyframes auraThinkingPulse {
+    0%, 100% { opacity: 0.72; }
+    50% { opacity: 1; }
+  }
+
+  /* Live AI writing caret cursor */
+  .aura-ai-msg-text.is-writing::after,
+  .aura-ai-page-text.is-writing::after {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 14px;
+    margin-left: 3px;
+    vertical-align: -2px;
+    border-radius: 2px;
+    background: linear-gradient(180deg, #c99a45 0%, #a54d2b 100%);
+    animation: auraWriteCaret 0.75s ease-in-out infinite;
+  }
+
+  @keyframes auraWriteCaret {
+    0%, 100% { opacity: 1; transform: scaleY(1); }
+    50% { opacity: 0.25; transform: scaleY(0.85); }
+  }
+
+  /* Tactile click press on chips & buttons */
+  .aura-ai-chip-btn:active,
+  .aura-ai-page-chip:active,
+  .aura-ai-msg-action-btn:active,
+  .aura-study-tool-chip:active,
+  .aura-ai-send-btn:active {
+    transform: scale(0.93) !important;
+  }
+
+  /* Animated Copy -> Check confirmation flash */
+  .aura-ai-msg-action-btn.is-copied {
+    background: #ecfdf3 !important;
+    border-color: #86efac !important;
+    color: #166534 !important;
+    animation: auraCopyPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes auraCopyPop {
+    0% { transform: scale(0.9); }
+    55% { transform: scale(1.06); }
+    100% { transform: scale(1); }
+  }
+}

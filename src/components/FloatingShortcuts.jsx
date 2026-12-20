@@ -1,13 +1,14 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import {
-  Bookmark, Calendar, ChevronRight, Plus, Clock, Compass, Gift, Hash, HeartHandshake,
+  Bookmark, Calendar, ChevronRight, Plus, Clock, Compass, Gift, GraduationCap, Hash, HeartHandshake,
   History, MessageCircle, Package, Search, ShieldCheck, ShoppingCart, Sparkles, SquarePen,
   Orbit, PanelsTopLeft, X
 } from "lucide-react";
+import { AuraUsageStatsCard } from "./AuraUsageStatsCard";
 import "./FloatingShortcuts.css";
 
 export function FloatingShortcuts({
-  mode, onNew, onKundli, onSaved, onNotes, onHistory, onVedic, onAsk, prefs, onPreference,
+  mode, onNew, onKundli, onSaved, onNotes, onHistory, onStudy, onVedic, onAsk, prefs, onPreference,
   birthOpen, toolsActive, suggestions, sessions, onSession, conversationId
 }) {
   const [open, setOpen] = useState(false);
@@ -75,7 +76,9 @@ export function FloatingShortcuts({
       ["Certificates", ShieldCheck, () => onAsk("Rudraksha lab testing and authenticity certificate details")],
       ["Prices", Sparkles, () => onAsk("1-14 मुखी रुद्राक्ष की जानकारी और कीमत बताओ")]
     ]],
-    ["Workspace", MessageCircle, [["History", History, onHistory], saved, notes,
+    ["Workspace", MessageCircle, [
+      ...(typeof onStudy === "function" ? [["Study with Aura", GraduationCap, onStudy]] : []),
+      ["History", History, onHistory], saved, notes,
       ["Human support", HeartHandshake, () => onAsk("Talk to human support")]]]
   ];
   const run = action => {
@@ -107,6 +110,7 @@ export function FloatingShortcuts({
           </button>)}
         </div>
       </div>)}
+      <AuraUsageStatsCard compact />
       <details>
         <summary>सुझाव</summary>
         {suggestions.map(({label, query}) => <button type="button" key={query} onClick={() => run(() => onAsk(query))}>{label}</button>)}

@@ -28,12 +28,15 @@ import {
   History,
   Maximize2,
   Minimize2,
+  GraduationCap,
   X
 } from "lucide-react";
 import { Shell } from "../components/Shell";
 import { auraAiClient } from "../lib/auraAiClient";
 import { parseAuraAiPayload, customerSafeAiText, isAuraResponseIncomplete, smartMergeContinuation } from "../lib/auraAiResponse";
 import { auraChatStore, getDateDividerLabel, formatMessageTime } from "../lib/auraChatStore";
+import { exportStudyNotesToPdf } from "../lib/studyPdfExport";
+import { recordAuraAiTurn } from "../lib/auraUsageStore";
 import { useCart } from "../hooks/useCart";
 import { authClient } from "../lib/authClient";
 import { db } from "../lib/db";
@@ -50,6 +53,7 @@ import { AuraSuggestedActionsAccordion } from "../components/AuraSuggestedAction
 import { AuraActiveKundaliCard } from "../components/AuraActiveKundaliCard";
 import { AuraProductRecCard } from "../components/AuraProductRecCard";
 import { AuraPanditWorkspacePanel, PANDIT_ASTROLOGY_QUICK_TOPICS } from "../components/AuraPanditWorkspacePanel";
+import { StudyWorkspaceBar, StudySourcesStrip, StudyPdfPreviewModal } from "../components/StudyWorkspaceBar";
 import { AnswerDiagram, ChatPresentationSelector, useChatPresentation, presentationClass, SketchPhotoTool } from "../components/ChatPresentationTools";
 import { useSeo } from "../hooks/useSeo";
 
@@ -64,10 +68,10 @@ export function AuraAIPage() {
     try {
       const params = new URLSearchParams(window.location.search);
       const urlMode = params.get("mode");
-      if (urlMode === "panditji" || urlMode === "standard") return urlMode;
+      if (urlMode === "panditji" || urlMode === "standard" || urlMode === "study") return urlMode;
     } catch (_) {}
     return "standard";
-  }); // "standard" | "panditji"
+  }); // "standard" | "panditji" | "study"
   // Shared persistent chat history per mode
   const [messages, setMessages] = useState(() => auraChatStore.getMessages(mode));
   const [input, setInput] = useState("");
@@ -86,6 +90,9 @@ export function AuraAIPage() {
   const [showSavedKundaliModal, setShowSavedKundaliModal] = useState(false);
   const [showVedicToolsModal, setShowVedicToolsModal] = useState(false);
   const [vedicToolsTab, setVedicToolsTab] = useState("milan");
+  const [studyPdfPreview, setStudyPdfPreview] = useState(null);
+  const [copiedMsgId, setCopiedMsgId] = useState(null);
+  const turnStartMsRef = useRef(0);
   const [showBirthForm, setShowBirthForm] = useState(false);
   const [isKundliCardCollapsed, setIsKundliCardCollapsed] = useState(() => {
     const verified = auraChatStore.getVerifiedBirthDetails();
@@ -123,6 +130,16 @@ export function AuraAIPage() {
 
   // Dynamic engaging status messages while AI analyzes / calculates before writing
   const getDynamicThinkingStatus = (seconds, currentMode) => {
+    if (currentMode === "study") {
+      const studyMessages = [
+        "🔍 Wikipedia, Web & Academic Sources रिसर्च हो रहे हैं...",
+        "🧠 कई AI मॉडल एक साथ विश्लेषण कर रहे हैं...",
+        "📚 तथ्य, उदाहरण व Diagrams जोड़े जा रहे हैं...",
+        "✍️ आपके Study नोट्स तैयार किए जा रहे हैं..."
+      ];
+      const idx = Math.min(Math.floor(seconds / 2.5), studyMessages.length - 1);
+      return studyMessages[idx];
+    }
     if (currentMode === "panditji") {
       const panditMessages = [
         "🪐 ग्रहों की स्थिति का विश्लेषण किया जा रहा है...",
@@ -486,12 +503,13 @@ export function AuraAIPage() {
     if (customBirthDetails || showBirthForm) {
       setShowBirthForm(false);
     }
-    const isAstroQuery = (
+    const isStudyMode = mode === "study";
+    const isAstroQuery = !isStudyMode && (
       mode === "panditji" ||
       Boolean(effectiveBirthDetails) ||
       /kundli|kundali|horoscope|birth chart|rashi|nakshatra|graha|dasha|mahadasha|antardasha|lagna|astrology|jyotish|dob|janma|milan|gun milan|ashtakoot|mulank|bhagyank|numerology|panchang|muhurat|rahu kaal|chakra|kaal sarp|pitra|kemadruma|sade sati|dhaiya|lal kitab|bhava|महादशा|अंतर्दशा|विंशोत्तरी|दशा|कुंडली|जन्मपत्रिका|राशि|नक्षत्र|लग्न|मांगलिक|साढ़े साती|साढ़े साती|ग्रह|दोष|भविष्य|विवाह योग|करियर योग|भाग्य|किस की महादशा|पंडित|पण्डित|शादी कब|नौकरी कब|विवाह|शनि|राहु|केतु|मंगल|गुरु|सूर्य|चंद्र|पंचांग|मुहूर्त|मिलान|गुण मिलान|मूलांक|भाग्यांक|अंक ज्योतिष|चक्र|कालसर्प|पितृ|केमद्रुम|नेपाली रुद्राक्ष|असली नकली|एक्स रे|प्राण प्रतिष्ठा|धारण विधि/i.test(textToSend || "")
     );
-    const targetMode = isAstroQuery ? "panditji" : mode;
+    const targetMode = isStudyMode ? "study" : (isAstroQuery ? "panditji" : mode);
     if (targetMode === "panditji" && (customBirthDetails || effectiveBirthDetails)) {
       setIsKundliCardCollapsed(true);
     }
@@ -522,6 +540,7 @@ export function AuraAIPage() {
     });
 
     // Reset and Start Live Status Tracking
+    turnStartMsRef.current = Date.now();
     setLastUserQuery(textToSend.trim());
     setErrorOccurred(false);
     autoContinuationCountRef.current = 0;
@@ -582,7 +601,7 @@ export function AuraAIPage() {
             setIsKundliCardCollapsed(true);
           }
           if (!cleanText.trim()) return;
-          setStatusText(targetMode === "panditji" ? "✍️ वैदिक परामर्श लिखा जा रहा है..." : "✍️ उत्तर लिखा जा रहा है...");
+          setStatusText(targetMode === "study" ? "✍️ Study with Aura उत्तर लिख रहा है..." : (targetMode === "panditji" ? "✍️ वैदिक परामर्श लिखा जा रहा है..." : "✍️ उत्तर लिखा जा रहा है..."));
           const existing = auraChatStore.getMessages(targetMode).find(message => message.id === aiMsgId);
           const liveMsg = {
             id: aiMsgId,
@@ -593,6 +612,7 @@ export function AuraAIPage() {
             coupons: partialData?.coupons?.length ? partialData.coupons : (existing?.coupons || []),
             orderInfo: partialData?.orderInfo || existing?.orderInfo || null,
             requiresHuman: Boolean(partialData?.requiresHuman || existing?.requiresHuman),
+            studyMeta: partialData?.studyMeta || existing?.studyMeta || null,
             quickReplies: partialData?.quickReplies?.length ? partialData.quickReplies : (existing?.quickReplies || []),
             kundali: partialData?.kundali || existing?.kundali || null,
             timestamp: existing?.timestamp || new Date().toISOString()
@@ -652,9 +672,16 @@ export function AuraAIPage() {
             showKundaliDetails: finalData.showKundaliDetails,
             quickReplies: finalData.quickReplies || [],
             kundali: finalData.kundali || null,
+            studyMeta: finalData.studyMeta || null,
             timestamp: new Date().toISOString()
           };
           auraChatStore.upsertMessage(aiMsg, targetMode);
+          recordAuraAiTurn({
+            mode: targetMode,
+            userText: textToSend || "",
+            aiText: cleanText,
+            durationMs: turnStartMsRef.current ? (Date.now() - turnStartMsRef.current) : 1500
+          });
           setMessages((prev) => {
             if (currentTurnSeq !== turnSeqRef.current) return prev;
             const idx = prev.findIndex((m) => m.id === aiMsgId);
@@ -666,6 +693,16 @@ export function AuraAIPage() {
             return [...prev, aiMsg];
           });
           setLoading(false);
+
+          if (targetMode === "study" && finalData.studyMeta?.shouldGeneratePdf && cleanText.trim()) {
+            const pdfRes = exportStudyNotesToPdf({
+              title: finalData.studyMeta.pdfTitle || "Study with Aura Notes",
+              sections: [{ question: textToSend ? textToSend.trim() : "", answer: cleanText }],
+              sources: finalData.studyMeta.sources || []
+            });
+            if (pdfRes.mode === "downloaded") emitToast(`Study PDF saved: ${pdfRes.filename}`, "success");
+            else setStudyPdfPreview(pdfRes);
+          }
 
           // Automatic background continuation when response appears cut off
           if (!finalData.stopAutoContinue && !finalData.isStaticFallback && currentTurnSeq === turnSeqRef.current && isAuraResponseIncomplete(cleanText, targetMode)) {
@@ -1106,6 +1143,21 @@ export function AuraAIPage() {
                   <Compass size={13} /> <span>वैदिक टूल्स (मिलान · अंक · पंचांग)</span>
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopGeneration();
+                    setShowBirthForm(false);
+                    setShowVedicToolsModal(false);
+                    setMobileTab("chat");
+                    React.startTransition(() => setMode("study"));
+                  }}
+                  className={`aura-pandit-ctrl-btn w-full mt-1.5 ${mode === "study" ? "aura-pandit-ctrl-btn-primary" : ""}`}
+                  title="Study with Aura — Free Multi-Model Research, Diagrams & PDF Notes"
+                >
+                  <GraduationCap size={13} /> <span>Study with Aura (Research · PDF)</span>
+                </button>
+
                 {/* Floating icon toggle */}
                 <div className="mt-2.5 pt-2.5 border-t border-[#E9D9C5]">
                   <div className="text-[12px] text-[#542B19] mb-1.5 font-semibold">
@@ -1148,7 +1200,9 @@ export function AuraAIPage() {
                 </button>
 
                 <div className={`aura-ai-avatar ${mode === "panditji" ? "aura-ai-avatar-panditji" : ""}`}>
-                  {mode === "panditji" ? (
+                  {mode === "study" ? (
+                    <GraduationCap size={14} strokeWidth={2.2} />
+                  ) : mode === "panditji" ? (
                     <span className="text-[13px] font-bold leading-none">ॐ</span>
                   ) : (
                     <Sparkles size={13} strokeWidth={2.2} />
@@ -1157,9 +1211,9 @@ export function AuraAIPage() {
 
                 <div className="aura-ai-header-info">
                   <div className="aura-ai-title">
-                    <span>{mode === "panditji" ? "AI Panditji" : "Aura AI"}</span>
+                    <span>{mode === "study" ? "Study with Aura" : (mode === "panditji" ? "AI Panditji" : "Aura AI")}</span>
                     <span className={`aura-ai-badge ${mode === "panditji" ? "aura-ai-badge-panditji" : ""}`}>
-                      {mode === "panditji" ? "Vedic Astrology" : "Quick AI"}
+                      {mode === "study" ? "Research & PDF" : (mode === "panditji" ? "Vedic Astrology" : "Quick AI")}
                     </span>
                   </div>
                   <div className="aura-ai-status">
@@ -1267,11 +1321,49 @@ export function AuraAIPage() {
             </div>
 
             {/* Mode-Specific Controls */}
-            {mode === "standard" ? (
+            {mode === "study" ? (
+              <StudyWorkspaceBar
+                hasStudyContent={messages.some((msg) => msg.sender === "user")}
+                onSelectToolPrompt={(tool) => {
+                  setInput((prev) => prev.trim() ? `${tool.promptPrefix}${prev.trim()}` : tool.promptPrefix);
+                  textareaRef.current?.focus();
+                }}
+                onExportFullPdf={() => {
+                  const sections = [];
+                  let lastQ = "";
+                  const allSources = [];
+                  messages.forEach((msg) => {
+                    if (msg.sender === "user") lastQ = msg.text || "";
+                    else if (msg.sender === "ai" && msg.text && !msg.id?.startsWith("init_")) {
+                      sections.push({ question: lastQ, answer: msg.text });
+                      lastQ = "";
+                      if (Array.isArray(msg.studyMeta?.sources)) allSources.push(...msg.studyMeta.sources);
+                    }
+                  });
+                  if (!sections.length) {
+                    emitToast("पहले Study with Aura से कोई प्रश्न पूछें।", "info");
+                    return;
+                  }
+                  const pdfRes = exportStudyNotesToPdf({
+                    title: sections[0].question.slice(0, 56) || "Study with Aura Notes",
+                    sections,
+                    sources: allSources.slice(0, 8)
+                  });
+                  if (pdfRes.mode === "downloaded") emitToast(`PDF saved: ${pdfRes.filename}`, "success");
+                  else setStudyPdfPreview(pdfRes);
+                }}
+                onExitStudy={() => React.startTransition(() => setMode("standard"))}
+              />
+            ) : mode === "standard" ? (
               <AuraCommandDock
                 scope="page"
                 mode={mode}
                 onSwitchMode={(nextMode) => setMode(nextMode)}
+                onOpenStudy={() => {
+                  stopGeneration();
+                  setShowBirthForm(false);
+                  React.startTransition(() => setMode("study"));
+                }}
                 conversationId={conversationId}
                 savedSessions={savedPanditSessions}
                 onNewChat={handleNewChat}
@@ -1526,7 +1618,7 @@ export function AuraAIPage() {
                     >
                       {m.sender === "ai" && (
                         <div className="aura-ai-page-msg-avatar">
-                          {mode === "panditji" ? <span className="text-[12px] font-bold leading-none">ॐ</span> : <Sparkles size={14} />}
+                          {mode === "study" ? <GraduationCap size={14} /> : (mode === "panditji" ? <span className="text-[12px] font-bold leading-none">ॐ</span> : <Sparkles size={14} />)}
                         </div>
                       )}
                       <div className="aura-ai-page-msg-bubble">
@@ -1534,7 +1626,8 @@ export function AuraAIPage() {
                           const isWelcomeMsg = m.sender === "ai" && (
                             m.id?.startsWith("init_welcome") ||
                             m.id?.startsWith("init_standard_") ||
-                            m.id?.startsWith("init_panditji_")
+                            m.id?.startsWith("init_panditji_") ||
+                            m.id?.startsWith("init_study_")
                           );
                           if (mode === "standard" && isWelcomeMsg) {
                             return (
@@ -1568,6 +1661,22 @@ export function AuraAIPage() {
                                 <div className="aura-ai-voice-row">
                                   <VoiceReader text={customerSafeAiText(stripAuraKeywords(m.text))} />
                                 </div>
+                              )}
+                              {mode === "study" && m.sender === "ai" && !isWelcomeMsg && m.text && (
+                                <StudySourcesStrip
+                                  studyMeta={m.studyMeta}
+                                  showPdfButton={!isStreaming}
+                                  onDownloadPdf={() => {
+                                    const prevUser = messages.slice(0, index).reverse().find((item) => item.sender === "user");
+                                    const pdfRes = exportStudyNotesToPdf({
+                                      title: m.studyMeta?.pdfTitle || prevUser?.text?.slice(0, 56) || "Study with Aura Notes",
+                                      sections: [{ question: prevUser?.text || "", answer: m.text }],
+                                      sources: m.studyMeta?.sources || []
+                                    });
+                                    if (pdfRes.mode === "downloaded") emitToast(`PDF saved: ${pdfRes.filename}`, "success");
+                                    else setStudyPdfPreview(pdfRes);
+                                  }}
+                                />
                               )}
                               {mode === "panditji" && isWelcomeMsg && (
                                 <div className="aura-pandit-quick-topics" role="group" aria-label="ज्योतिष मुख्य विषय">
@@ -1713,15 +1822,17 @@ export function AuraAIPage() {
                           </div>
                         )}
 
-                        {/* Part 2 D & Part 3 H: Expandable Suggested Actions Accordion */}
-                        {m.sender === "ai" && (
+                        {/* Part 2 D & Part 3 H: Expandable Suggested Actions Accordion (hidden in Study mode) */}
+                        {mode !== "study" && m.sender === "ai" && (
                           <AuraSuggestedActionsAccordion
                             mode={mode}
                             parsedKeywords={parseAuraKeywords(m.text || "")}
                             canonicalMukhi={m.kundali?.rudrakshaRecommendations?.[0]?.mukhi || m.kundali?.recommendedMukhi || null}
                             isLatest={index === messages.length - 1}
-                            isWelcome={Boolean(m.id?.startsWith("init_welcome") || m.id?.startsWith("init_standard_") || m.id?.startsWith("init_panditji_"))}
+                            isWelcome={Boolean(m.id?.startsWith("init_welcome") || m.id?.startsWith("init_standard_") || m.id?.startsWith("init_panditji_") || m.id?.startsWith("init_study_"))}
                             loading={loading}
+                            messageId={m.id || String(index)}
+                            messageText={m.text || ""}
                             onSelectSuggestion={(kw) => handleSend(kw)}
                           />
                         )}
@@ -1776,13 +1887,15 @@ export function AuraAIPage() {
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   auraChatStore.copyChatToClipboard([m]);
+                                  setCopiedMsgId(m.id);
+                                  setTimeout(() => setCopiedMsgId((prev) => (prev === m.id ? null : prev)), 1600);
                                   emitToast("उत्तर कॉपी हो गया (Copied)", "success");
                                 }}
-                                className="aura-ai-msg-action-btn"
+                                className={`aura-ai-msg-action-btn ${copiedMsgId === m.id ? "is-copied" : ""}`}
                                 title="उत्तर कॉपी करें (Copy)"
                               >
-                                <Copy size={11} strokeWidth={2.1} />
-                                <span>कॉपी</span>
+                                {copiedMsgId === m.id ? <Check size={11} strokeWidth={2.6} /> : <Copy size={11} strokeWidth={2.1} />}
+                                <span>{copiedMsgId === m.id ? "कॉपी हुआ!" : "कॉपी"}</span>
                               </button>
 
                               <button
@@ -1894,7 +2007,7 @@ export function AuraAIPage() {
                       handleSend();
                     }
                   }}
-                  placeholder={mode === "panditji" ? "Poochiye Panditji se — Rashi, Rudraksha, Dharan Vidhi..." : "Apna sawaal likhein — jaise '5 Mukhi Rudraksha ke benefits' ya 'Budget under 1000'..."}
+                  placeholder={mode === "study" ? "Study with Aura — koi bhi subject, bada sawaal, research, quiz, diagram ya PDF notes maango..." : (mode === "panditji" ? "Poochiye Panditji se — Rashi, Rudraksha, Dharan Vidhi..." : "Apna sawaal likhein — jaise '5 Mukhi Rudraksha ke benefits' ya 'Budget under 1000'...")}
                   rows={1}
                   aria-label="अपना प्रश्न लिखें"
                   className="aura-ai-page-input aura-ai-textarea"
@@ -2104,6 +2217,11 @@ export function AuraAIPage() {
           setMode("panditji");
           handleSend(promptText);
         }}
+      />
+
+      <StudyPdfPreviewModal
+        pdfPreview={studyPdfPreview}
+        onClose={() => setStudyPdfPreview(null)}
       />
     </Shell>
   );

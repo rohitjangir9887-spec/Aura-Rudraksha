@@ -472,6 +472,40 @@ export function parseAuraAiPayload(raw) {
   }
 
   const rawKundali = raw.kundali || raw.data?.kundali || null;
+  const rawStudyMeta = raw.studyMeta || raw.data?.studyMeta || null;
+  let safeStudyMeta = null;
+  if (rawStudyMeta && typeof rawStudyMeta === "object") {
+    const safeSources = Array.isArray(rawStudyMeta.sources)
+      ? rawStudyMeta.sources
+          .filter((s) => s && typeof s.url === "string" && /^https:\/\//i.test(s.url))
+          .slice(0, 6)
+          .map((s) => ({
+            title: String(s.title || s.url).slice(0, 120),
+            url: s.url,
+            sourceType: String(s.sourceType || "web"),
+            snippet: String(s.snippet || "").slice(0, 260)
+          }))
+      : [];
+    const safeImages = Array.isArray(rawStudyMeta.images)
+      ? rawStudyMeta.images
+          .filter((img) => img && typeof img.url === "string" && /^https:\/\//i.test(img.url))
+          .slice(0, 3)
+          .map((img) => ({
+            title: String(img.title || "Reference image").slice(0, 100),
+            url: img.url,
+            source: String(img.source || "Wikimedia")
+          }))
+      : [];
+    safeStudyMeta = {
+      modelsUsedCount: Math.max(1, Number(rawStudyMeta.modelsUsedCount || 1)),
+      synthesized: Boolean(rawStudyMeta.synthesized),
+      sources: safeSources,
+      images: safeImages,
+      shouldGeneratePdf: Boolean(rawStudyMeta.shouldGeneratePdf),
+      pdfTitle: String(rawStudyMeta.pdfTitle || "Study with Aura Notes").slice(0, 100),
+      toolUsed: String(rawStudyMeta.toolUsed || "research")
+    };
+  }
 
   return {
     text,
@@ -485,7 +519,8 @@ export function parseAuraAiPayload(raw) {
     orderInfo: raw.orderInfo || null,
     conversationId: raw.conversationId,
     kundali: rawKundali ? normalizeKundali(rawKundali) : null,
-    showBirthForm: Boolean(raw.showBirthForm || raw.data?.showBirthForm)
+    showBirthForm: Boolean(raw.showBirthForm || raw.data?.showBirthForm),
+    ...(safeStudyMeta ? { studyMeta: safeStudyMeta } : {})
   };
 }
 

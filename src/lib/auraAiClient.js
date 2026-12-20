@@ -19,6 +19,18 @@ let activeStreamAbortController = null;
 let activeStreamSeq = 0;
 
 export const auraAiClient = {
+  async studyResearch(query, type = "research") {
+    try {
+      const token = await getAuthToken();
+      const res = await fetch(`${API_BASE}/study-research?q=${encodeURIComponent(query)}&type=${encodeURIComponent(type)}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      return await res.json();
+    } catch (e) {
+      return { success: false, message: e.message || "Research unavailable" };
+    }
+  },
+
   async sendAdminChat(messages, sessionId = "admin_master_session", pageContext = "") {
     const token = await getAuthToken();
     const controller = new AbortController();
@@ -418,11 +430,12 @@ export const auraAiClient = {
       const token = await authClient.getToken();
       const guestSessionId = typeof auraChatStore.getGuestSessionId === "function" ? auraChatStore.getGuestSessionId() : "guest_session";
       const savedBirth = !clearBirthDetails && typeof auraChatStore.getVerifiedBirthDetails === "function" ? auraChatStore.getVerifiedBirthDetails() : null;
-      const isAstroQuery = (
+      const isStudyMode = mode === "study";
+      const isAstroQuery = !isStudyMode && (
         mode === "panditji" ||
         /kundli|kundali|horoscope|birth chart|rashi|nakshatra|graha|dasha|mahadasha|antardasha|lagna|astrology|jyotish|dob|janma|milan|gun milan|ashtakoot|mulank|bhagyank|numerology|panchang|muhurat|rahu kaal|chakra|kaal sarp|pitra|kemadruma|sade sati|dhaiya|lal kitab|bhava|महादशा|अंतर्दशा|विंशोत्तरी|दशा|कुंडली|जन्मपत्रिका|राशि|नक्षत्र|लग्न|मांगलिक|साढ़े साती|साढ़े साती|ग्रह|दोष|भविष्य|विवाह योग|करियर योग|भाग्य|किस की महादशा|पंडित|पण्डित|शादी कब|नौकरी कब|विवाह|शनि|राहु|केतु|मंगल|गुरु|सूर्य|चंद्र|पंचांग|मुहूर्त|मिलान|गुण मिलान|मूलांक|भाग्यांक|अंक ज्योतिष|चक्र|कालसर्प|पितृ|केमद्रुम|नेपाली रुद्राक्ष|असली नकली|एक्स रे|प्राण प्रतिष्ठा|धारण विधि/i.test(message || "")
       );
-      targetMode = isAstroQuery ? "panditji" : (mode || "standard");
+      targetMode = isStudyMode ? "study" : (isAstroQuery ? "panditji" : (mode || "standard"));
       effectiveBirthDetails = targetMode === "panditji" ? (birthDetails || savedBirth || null) : null;
 
       if (thisController.signal.aborted || thisSeq !== activeStreamSeq) {

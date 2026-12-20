@@ -36,6 +36,18 @@ import { retrieveRagContext, buildStoreRagIndex, getPublicStoreTrendsPayload } f
 import { generateSeoAndVedicDataWithNemotron } from "../services/nemotronSeoEngine.js";
 import { executeAiToolCall } from "../services/aiToolsService.js";
 import { shouldPerformWebResearch, performGoogleSearchGrounding } from "../services/groundingService.js";
+import {
+  isStudyPdfRequest,
+  isStudyPhotoRequest,
+  isDeepStudyResearchQuery,
+  cleanStudySearchTopic,
+  evaluateStudyMathAndTools,
+  performFreeStudyResearch,
+  buildStudySystemPrompt,
+  buildStudyFallbackAnswer,
+  runStudyMultiModelEnsemble,
+  searchWikimediaImagesFree
+} from "../services/studyWithAuraService.js";
 
 const AI_SETTING_FIELDS = {
   enabled: "bool", showFloatingButton: "bool", showHeaderButton: "bool",
@@ -1627,6 +1639,34 @@ export async function verifyConversationOwnership(conv, req) {
  * Dedicated Kundali Calculation Endpoint
  * Computes authentic sidereal astronomical chart and interprets using NVIDIA Nemotron
  */
+export async function studyResearchEndpoint(req, res) {
+  try {
+    const q = String(req.query?.q || req.body?.q || "").trim().slice(0, 300);
+    const modeType = String(req.query?.type || "research").toLowerCase();
+    if (!q || q.length < 2) {
+      return res.status(400).json({ success: false, message: "Query 'q' is required." });
+    }
+    const clientIp = getHashedIp(req);
+    const rateLimitKey = req.user?.authUserId || clientIp;
+    if (!checkRateLimit(rateLimitKey)) {
+      return res.status(429).json({ success: false, message: "Too many requests. Please wait a moment." });
+    }
+
+    if (modeType === "math") {
+      const mathRes = evaluateStudyMathAndTools(q);
+      return res.json({ success: true, data: mathRes });
+    }
+    if (modeType === "images") {
+      const images = await searchWikimediaImagesFree(cleanStudySearchTopic(q) || q, 4, 3500);
+      return res.json({ success: true, data: { images } });
+    }
+    const research = await performFreeStudyResearch(q, { forceImages: true, includeAcademic: true });
+    return res.json({ success: true, data: research });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: "Study research temporarily unavailable." });
+  }
+}
+
 export async function calculateKundaliEndpoint(req, res, next) {
   try {
     const { dob, birthTime, birthPlace, name, gender, concern, customConcern } = req.body;
@@ -2654,9 +2694,10 @@ export async function chatAuraAI(req, res, next) {
     } = req.body || {};
 
     const isStreamingRequest = req.body?.stream === true || req.query?.stream === "true" || req.headers?.accept?.includes("text/event-stream");
+    const isStudyMode = String(mode || "").toLowerCase() === "study";
 
     const rawMsg = typeof message === "string" ? message : "";
-    const safeMessage = rawMsg.slice(0, 4000);
+    const safeMessage = rawMsg.slice(0, isStudyMode ? 12000 : 4000);
     const safeNotesContext = typeof notesContext === "string" ? notesContext.slice(0, 1000) : "";
     const safeContinuationTail = typeof continuationTail === "string" ? continuationTail.slice(0, 1000) : "";
 
@@ -2683,6 +2724,193 @@ export async function chatAuraAI(req, res, next) {
 
     const effectiveUserId = userIsAuthenticated ? verifiedUserId : "guest";
     const targetConversationId = (conversationId || `conv_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`).trim();
+
+    // STRICTLY SCOPED "STUDY WITH AURA" MODE (Active ONLY when user explicitly selects mode === "study")
+    if (isStudyMode) {
+      const wantsPdf = isStudyPdfRequest(safeMessage);
+      const wantsPhoto = isStudyPhotoRequest(safeMessage);
+      const isContinuationReq = Boolean(req.body?.isContinuation);
+      const deepMode = !isContinuationReq && isDeepStudyResearchQuery(safeMessage);
+      const studyTitle = cleanStudySearchTopic(safeMessage) || "Study with Aura Notes";
+      const studyQuickReplies = wantsPdf
+        ? ["इस विषय पर 5 MCQ Quiz दो", "Short Revision Notes बनाओ", "Flashcards बनाओ"]
+        : ["इसके नोट्स का PDF बना दो", "इस पर 5 MCQ Quiz दो", "Diagram / Photo दिखाओ", "और विस्तार से समझाओ"];
+
+      const clientAbort = new AbortController();
+      let studyDisconnected = false;
+      req.on("close", () => {
+        if (!res.writableEnded) {
+          studyDisconnected = true;
+          clientAbort.abort(new Error("Client disconnected"));
+        }
+      });
+
+      const sendStudySse = (obj) => {
+        if (!isStreamingRequest || studyDisconnected || res.writableEnded) return;
+        res.write(`data: ${JSON.stringify(obj)}\n\n`);
+        res.flush?.();
+      };
+
+      if (isStreamingRequest) {
+        res.setHeader("Content-Type", "text/event-stream");
+        res.setHeader("Cache-Control", "no-cache, no-transform");
+        res.setHeader("Connection", "keep-alive");
+        res.setHeader("X-Accel-Buffering", "no");
+        res.flushHeaders?.();
+        sendStudySse({ type: "status", message: "🔍 Wikipedia, Web & Academic Sources रिसर्च हो रहे हैं..." });
+      }
+
+      const research = await performFreeStudyResearch(safeMessage, {
+        forceImages: wantsPhoto,
+        includeAcademic: deepMode || wantsPdf
+      });
+
+      const systemPrompt = buildStudySystemPrompt({
+        research,
+        wantsPdf,
+        wantsPhoto,
+        userQuery: safeMessage
+      });
+
+      const historyItems = (Array.isArray(history) ? history : [])
+        .filter((m) => m && typeof m.text === "string" && m.text.trim())
+        .slice(-10)
+        .filter((m) => !hasModelIdentityLeak(m.text))
+        .map((m) => ({
+          role: m.sender === "user" ? "user" : "assistant",
+          content: m.text.slice(0, 3000)
+        }));
+
+      const studyUserTurn = isContinuationReq && safeContinuationTail
+        ? `Continue seamlessly from where the previous answer ended (do not repeat previous text). Tail:\n"""\n${safeContinuationTail}\n"""`
+        : safeMessage;
+
+      const ensembleMessages = [
+        { role: "system", content: systemPrompt },
+        ...historyItems,
+        { role: "user", content: studyUserTurn }
+      ];
+
+      await Promise.all([resolveNvidiaKey(), resolveGeminiKey()]);
+      const nvidiaClient = getNvidiaClient();
+      const geminiClient = getGeminiClient();
+      const activeStudyModel = await resolveActiveWebsiteAiModel();
+      const preferGemini = isGeminiModelName(activeStudyModel);
+      const nimList = buildFastNimCandidateList(!preferGemini ? activeStudyModel : "", 3);
+      const geminiList = buildGeminiCandidateList(preferGemini ? activeStudyModel : "", 2);
+
+      if (isStreamingRequest) {
+        sendStudySse({
+          type: "status",
+          message: deepMode
+            ? "🧠 कई AI मॉडल एक साथ रिसर्च और विश्लेषण कर रहे हैं..."
+            : "✍️ Study with Aura उत्तर तैयार कर रहा है..."
+        });
+      }
+
+      const cleanStudyText = (raw) => cleanServerAiText(stripInternalJsonFromCustomerText(String(raw || "")), "standard");
+
+      const ensembleResult = await runStudyMultiModelEnsemble({
+        messages: ensembleMessages,
+        systemPrompt,
+        userQuery: studyUserTurn,
+        nvidiaClient,
+        geminiClient,
+        nimCandidates: nimList,
+        geminiCandidates: geminiList,
+        invokeNimChatWithAbort,
+        generateGeminiResilient,
+        cleanTextFn: cleanStudyText,
+        hasLeakFn: hasModelIdentityLeak,
+        deepMode,
+        maxTokens: 4096,
+        timeoutMs: deepMode ? 18000 : 12000,
+        parentSignal: clientAbort.signal
+      });
+
+      let finalStudyText = ensembleResult.text;
+      if (!finalStudyText || !finalStudyText.trim()) {
+        finalStudyText = buildStudyFallbackAnswer(safeMessage, research, wantsPdf);
+      }
+
+      // If student explicitly asked for a photo/diagram and the text forgot to embed one, attach verified Wikimedia photo
+      if (wantsPhoto && research.images?.length && !/!\[[^\]]*\]\(https:\/\//i.test(finalStudyText)) {
+        const topImg = research.images[0];
+        finalStudyText = `${finalStudyText.trim()}\n\n![${topImg.title}](${topImg.url})`;
+      }
+
+      finalStudyText = cleanStudyText(finalStudyText);
+
+      const studyMeta = {
+        modelsUsedCount: Math.max(1, Number(ensembleResult.modelsUsedCount || 0)),
+        synthesized: Boolean(ensembleResult.synthesized),
+        sources: Array.isArray(research.sources) ? research.sources.slice(0, 6) : [],
+        images: Array.isArray(research.images) ? research.images.slice(0, 3) : [],
+        shouldGeneratePdf: wantsPdf,
+        pdfTitle: studyTitle,
+        toolUsed: research.mathResult?.tool || (wantsPdf ? "pdf_export" : wantsPhoto ? "photo_finder" : "research")
+      };
+
+      const studyPayload = {
+        text: finalStudyText,
+        products: [],
+        coupons: [],
+        quickReplies: studyQuickReplies,
+        conversationId: targetConversationId,
+        guestSessionId: effectiveGuestSessionId,
+        modelUsed: "study-with-aura",
+        studyMeta
+      };
+
+      if (isDbConnected()) {
+        const conversationOwnerStudy = userIsAuthenticated
+          ? { userId: effectiveUserId }
+          : { userId: "guest", guestSessionId: effectiveGuestSessionId };
+        AuraAIConversation.findOneAndUpdate(
+          { ...conversationOwnerStudy, $or: [{ id: targetConversationId }, { conversationId: targetConversationId }] },
+          {
+            $setOnInsert: {
+              id: targetConversationId,
+              conversationId: targetConversationId,
+              userId: effectiveUserId,
+              userEmail: verifiedEmail,
+              userName: verifiedName,
+              guestSessionId: effectiveGuestSessionId,
+              hashedIp: clientIp,
+              createdAt: new Date(),
+              title: `Study: ${studyTitle.slice(0, 60)}`
+            },
+            $push: {
+              messages: {
+                $each: [
+                  { id: `msg_${Date.now()}_u`, sender: "user", text: safeMessage.slice(0, 4000), timestamp: new Date() },
+                  { id: `msg_${Date.now()}_a`, sender: "ai", text: finalStudyText.slice(0, 12000), timestamp: new Date() }
+                ]
+              }
+            },
+            $set: {
+              mode: "study",
+              updatedAt: new Date(),
+              lastMessageText: finalStudyText.slice(0, 150)
+            }
+          },
+          { upsert: true }
+        ).catch(() => {});
+      }
+
+      if (isStreamingRequest) {
+        if (!studyDisconnected && !res.writableEnded) {
+          sendStudySse({ type: "meta", data: { studyMeta, quickReplies: studyQuickReplies, conversationId: targetConversationId, guestSessionId: effectiveGuestSessionId } });
+          sendStudySse({ type: "chunk", delta: finalStudyText });
+          sendStudySse({ type: "final", data: studyPayload });
+          res.write("data: [DONE]\n\n");
+          return res.end();
+        }
+        return;
+      }
+
+      return res.json({ success: true, data: studyPayload });
+    }
 
     const conversationOwner = userIsAuthenticated
       ? { userId: effectiveUserId }

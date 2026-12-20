@@ -1,0 +1,322 @@
+.aura-study-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: linear-gradient(135deg, #fff9f2 0%, #f8efe2 100%);
+  border-bottom: 1px solid #e6d2b8;
+  flex: none;
+  z-index: 10;
+}
+
+.aura-study-bar.is-compact {
+  padding: 6px 8px;
+  gap: 5px;
+}
+
+.aura-study-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.aura-study-bar-brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.aura-study-bar-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: #fff9f0;
+  background: linear-gradient(135deg, #a54d2b 0%, #c98635 100%);
+  box-shadow: 0 2px 6px rgba(165, 77, 43, 0.28);
+}
+
+.aura-study-bar-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.aura-study-bar-meta strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: #2b170d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aura-study-bar-meta span {
+  font-size: 10px;
+  color: #6f5243;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aura-study-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+
+.aura-study-pdf-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid #c99a45;
+  background: #2b170d;
+  color: #fff8f0;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.aura-study-pdf-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: #432312;
+}
+
+.aura-study-pdf-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.aura-study-exit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid #dec7aa;
+  background: rgba(255, 255, 255, 0.85);
+  color: #542b19;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.aura-study-exit-btn:hover {
+  background: #f3e4d0;
+}
+
+.aura-study-tools-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 1px;
+}
+
+.aura-study-tools-row::-webkit-scrollbar {
+  display: none;
+}
+
+.aura-study-tool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid #e2cbb0;
+  background: rgba(255, 255, 255, 0.9);
+  color: #4a2511;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+}
+
+.aura-study-tool-chip:hover {
+  background: #faebcf;
+  border-color: #c99a45;
+  transform: translateY(-1px);
+}
+
+.aura-study-sources-strip {
+  margin-top: 8px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: rgba(255, 248, 240, 0.92);
+  border: 1px solid #e9d7bf;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.aura-study-sources-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.aura-study-verified-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #166534;
+  background: #ecfdf3;
+  border: 1px solid #bbf7d0;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.aura-study-verified-pill.is-single {
+  color: #6b3b1e;
+  background: #faefe0;
+  border-color: #e4cbb0;
+}
+
+.aura-study-msg-pdf-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #fff8f0;
+  background: linear-gradient(135deg, #a54d2b 0%, #c86a3b 100%);
+  border: none;
+  border-radius: 999px;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+
+.aura-study-msg-pdf-btn:hover {
+  filter: brightness(1.06);
+}
+
+.aura-study-sources-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.aura-study-source-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2.5px 8px;
+  border-radius: 999px;
+  border: 1px solid #e0c8aa;
+  background: #ffffff;
+  color: #5c1c0a;
+  font-size: 10.5px;
+  font-weight: 500;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aura-study-source-pill:hover {
+  background: #faebcf;
+  border-color: #c99a45;
+}
+
+/* Study PDF Preview Modal */
+.aura-study-pdf-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 12000;
+  background: rgba(30, 14, 6, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.aura-study-pdf-modal {
+  width: min(820px, 100%);
+  height: min(86vh, 780px);
+  background: #fff8f0;
+  border: 1px solid #e2cbb0;
+  border-radius: 18px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 24px 60px rgba(32, 14, 5, 0.35);
+}
+
+.aura-study-pdf-modal-head {
+  padding: 12px 16px;
+  background: #2b170d;
+  color: #fff8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.aura-study-pdf-modal-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.aura-study-pdf-modal-head p {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: #e9d9c5;
+}
+
+.aura-study-pdf-print-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid #c99a45;
+  background: linear-gradient(135deg, #a54d2b 0%, #c86a3b 100%);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.aura-study-pdf-close-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 248, 240, 0.25);
+  background: rgba(255, 248, 240, 0.12);
+  color: #fff8f0;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.aura-study-pdf-frame-wrap {
+  flex: 1;
+  background: #ede4d8;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.aura-study-pdf-iframe {
+  width: 100%;
+  height: 100%;
+  border: 1px solid #d9c2a6;
+  border-radius: 10px;
+  background: #ffffff;
+}
