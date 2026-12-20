@@ -2,7 +2,7 @@ import "./utils/urlParser.js";
 import express from "express";
 import compression from "compression";
 import dotenv from "dotenv";
-import { connectDB, isDbConnected, getLastDbSync } from "./config/db.js";
+import { connectDB, isDbConnected, getLastDbSync, measureDbPing } from "./config/db.js";
 import { rateLimit } from "./middleware/rateLimit.js";
 
 // Routes
@@ -247,14 +247,16 @@ export function createApp(options = {}) {
   });
 
   // The API middleware above already attempted the connection.
-  app.get("/api/health", (req, res) => {
+  app.get("/api/health", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const dbConnected = isDbConnected();
     const lastSync = getLastDbSync();
     if (dbConnected) {
+      const pingMs = await measureDbPing(1500);
       return res.json({
         status: "ok",
         database: "connected",
+        pingMs,
         store: "Aura Rudraksha API",
         lastSync: lastSync || new Date().toISOString(),
         timestamp: new Date().toISOString()

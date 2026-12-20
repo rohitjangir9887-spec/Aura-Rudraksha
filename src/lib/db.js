@@ -1128,6 +1128,9 @@ export const db = {
     return {
       connected,
       status: res?.status || "unavailable",
+      pingMs: typeof res?.pingMs === "number" ? res.pingMs : null,
+      lastSync: res?.lastSync || null,
+      timestamp: res?.timestamp || null,
       message: res?.message || ""
     };
   },

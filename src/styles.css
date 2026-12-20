@@ -13463,7 +13463,18 @@ div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(3) > section#abou
 .chat-answer-diagram-visual { max-width: 100%; overflow-x: auto; margin: 12px 0; padding: 5px; }
 .chat-answer-diagram-visual svg { display: block; width: 100%; min-width: 300px; }
 .chat-diagram-label { fill: #4d2e1e; font: 12px Kalam, Caveat, sans-serif; }
-.chat-answer-handwriting.is-writing::after { content: "✎"; display: inline-block; color: #8c2b10; animation: chat-pen-cursor .55s ease-in-out infinite alternate; }
+.chat-answer-handwriting.is-writing::after {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 9999px;
+  vertical-align: middle;
+  background: linear-gradient(135deg, #c25b24, #8c2b10);
+  box-shadow: 0 0 0 3px rgba(194, 91, 36, 0.18);
+  animation: auraTypingDotPulse 0.9s ease-in-out infinite;
+}
 @keyframes chat-pen-cursor { from { transform: translate(0, 2px) rotate(-20deg); } to { transform: translate(4px, -2px) rotate(14deg); } }
 @media (max-width: 600px) {
   .chat-presentation-label { font-size: 9px; }
@@ -20974,4 +20985,96 @@ svg.lucide {
   .admin-icon-btn:hover {
     transform: translateY(-1px) scale(1.04);
   }
+}
+
+/* ==========================================================================
+   Clean ChatGPT-Style Live Streaming Typography & Inline Reference Photos
+   ========================================================================== */
+@keyframes auraTypingDotPulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.86);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+.aura-ai-msg-text,
+.aura-ai-page-text {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", "Noto Sans Devanagari", system-ui, sans-serif;
+  line-height: 1.66;
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.aura-ai-msg-text.is-writing::after,
+.aura-ai-page-text.is-writing::after {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 9999px;
+  vertical-align: baseline;
+  background: #8c3211;
+  box-shadow: 0 0 0 3px rgba(140, 50, 17, 0.16);
+  animation: auraTypingDotPulse 0.9s ease-in-out infinite;
+}
+
+.aura-ai-msg-text p,
+.aura-ai-page-text p {
+  margin: 0 0 10px;
+}
+.aura-ai-msg-text p:last-child,
+.aura-ai-page-text p:last-child {
+  margin-bottom: 0;
+}
+
+.aura-ai-msg-text h1,
+.aura-ai-msg-text h2,
+.aura-ai-msg-text h3,
+.aura-ai-page-text h1,
+.aura-ai-page-text h2,
+.aura-ai-page-text h3 {
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+  margin: 12px 0 6px;
+}
+
+.aura-ai-inline-photo {
+  margin: 10px 0;
+  max-width: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(180, 140, 100, 0.25);
+  background: #fffaf2;
+  box-shadow: 0 6px 20px rgba(46, 20, 8, 0.08);
+  animation: auraBubbleIn 0.28s var(--aura-spring) both;
+}
+
+.aura-ai-inline-photo a {
+  display: block;
+}
+
+.aura-ai-inline-photo img {
+  display: block;
+  width: 100%;
+  max-height: 280px;
+  object-fit: cover;
+  transition: transform 0.3s var(--aura-spring);
+}
+
+.aura-ai-inline-photo:hover img {
+  transform: scale(1.02);
+}
+
+.aura-ai-inline-photo figcaption {
+  padding: 6px 12px;
+  font-size: 11px;
+  color: #6c4b34;
+  background: rgba(255, 250, 242, 0.92);
+  border-top: 1px solid rgba(180, 140, 100, 0.16);
 }

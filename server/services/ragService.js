@@ -567,14 +567,21 @@ export async function buildStoreRagIndex(forceRefresh = false) {
  * Return cached or freshly trained Public Store Trends & Public Data Summary (strictly zero PII)
  */
 export async function getPublicStoreTrendsPayload(forceRefresh = false) {
-  const docs = await buildStoreRagIndex(forceRefresh);
+  let docs = [];
+  try {
+    docs = await buildStoreRagIndex(forceRefresh);
+  } catch (err) {
+    console.warn("[RAG Trends] Index build warning:", err?.message || err);
+    docs = Array.isArray(ragCacheDocs) ? ragCacheDocs : [];
+  }
   if (!publicTrendsCache) {
     const trendsDoc = docs.find(d => d.docId === "trends_public_summary");
     publicTrendsCache = trendsDoc?.metadata || computePublicTrends({});
   }
   return {
     ...publicTrendsCache,
-    indexedDocumentsCount: docs.length
+    indexedDocumentsCount: docs.length,
+    status: "ok"
   };
 }
 

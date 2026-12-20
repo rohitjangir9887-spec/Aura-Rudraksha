@@ -129,21 +129,52 @@ function renderInlineKeywords(text) {
   });
 }
 
-const inlineTokens = new RegExp("(\\*\\*[^*]+\\*\\*|`[^`]+`|\\*[^*]+\\*|" + auraChatLinkPattern.source + ")", "gi");
+const mdImageRegex = /!\[([^\]]*)\]\((https:\/\/[^\s)]+)\)/i;
+const directImageUrlRegex = /^https:\/\/[^\s]+\.(?:jpe?g|png|webp|gif|avif)(?:\?[^\s]*)?$/i;
+
+function InlineChatImage({ src, alt }) {
+  const [hidden, setHidden] = useState(false);
+  if (hidden || !src || !/^https:\/\//i.test(src)) return null;
+  const safeAlt = (alt || "Reference photo").trim();
+  return (
+    <figure className="aura-ai-inline-photo">
+      <a href={src} target="_blank" rel="noopener noreferrer" title={safeAlt}>
+        <img
+          src={src}
+          alt={safeAlt}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setHidden(true)}
+        />
+      </a>
+      {alt && alt.trim() && <figcaption>{alt.trim()}</figcaption>}
+    </figure>
+  );
+}
+
+const inlineTokens = new RegExp("(!\\[[^\\]]*\\]\\(https:\\/\\/[^\\s)]+\\)|\\*\\*[^*]+\\*\\*|`[^`]+`|\\*[^*]+\\*|" + auraChatLinkPattern.source + ")", "gi");
 const standaloneLink = new RegExp("^(?:" + auraChatLinkPattern.source + ")$", "i");
 
-// Tokenize a line of text for inline formatting, links & keyword badges
+// Tokenize a line of text for inline formatting, images, links & keyword badges
 export function renderInlineContent(text, products = []) {
   if (text === null || text === undefined || text === "") return null;
   const str = typeof text === "string" ? text : String(text);
   if (!str) return null;
 
   try {
-    // Match URL tokens independently from Markdown formatting, including links inside bold text.
+    // Match image markdown, URL tokens, and Markdown formatting independently
     const parts = str.split(inlineTokens);
 
     return parts.map((part, idx) => {
       if (!part) return null;
+      const imgMatch = mdImageRegex.exec(part);
+      if (imgMatch && imgMatch[0] === part) {
+        return <InlineChatImage key={idx} alt={imgMatch[1]} src={imgMatch[2]} />;
+      }
+      if (directImageUrlRegex.test(part.trim())) {
+        return <InlineChatImage key={idx} src={part.trim()} alt="" />;
+      }
       if (standaloneLink.test(part)) {
         const link = auraMarkdownLink.exec(part);
         return <AuraChatLinkPreview key={idx} href={link?.[2] || part} label={link?.[1]} products={products} />;

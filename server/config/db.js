@@ -393,6 +393,23 @@ export function getLastDbSync() {
   return cached?.lastConnected || null;
 }
 
+export async function measureDbPing(timeoutMs = 2000) {
+  if (!isDbConnected() || !mongoose.connection?.db) return null;
+  try {
+    const start = Date.now();
+    await Promise.race([
+      mongoose.connection.db.command({ ping: 1 }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("PING_TIMEOUT")), timeoutMs))
+    ]);
+    const pingMs = Math.max(1, Date.now() - start);
+    if (cached) cached.lastPingMs = pingMs;
+    return pingMs;
+  } catch (err) {
+    recordConnectionError(err, "ping:error");
+    return null;
+  }
+}
+
 export async function getDbDiagnostics() {
   if (mongoose?.connection?.readyState !== 1) {
     await connectDB().catch(() => {});
@@ -403,21 +420,23 @@ export async function getDbDiagnostics() {
   const isConnected = readyStateNum === 1;
   let pingMs = null;
   let collectionNames = [];
-  let serverVersion = null;
+  let serverVersion = cached?.lastServerVersion || null;
 
   if (isConnected && mongoose.connection?.db) {
+    pingMs = await measureDbPing(3000);
+    if (pingMs === null && typeof cached?.lastPingMs === "number") {
+      pingMs = cached.lastPingMs;
+    }
     try {
-      const start = Date.now();
-      await mongoose.connection.db.command({ ping: 1 });
-      pingMs = Math.max(1, Date.now() - start);
       const adminDb = mongoose.connection.db.admin();
       const serverInfo = await adminDb.serverInfo().catch(() => null);
-      if (serverInfo?.version) serverVersion = serverInfo.version;
+      if (serverInfo?.version) {
+        serverVersion = serverInfo.version;
+        if (cached) cached.lastServerVersion = serverVersion;
+      }
       const cols = await mongoose.connection.db.listCollections().toArray().catch(() => []);
       collectionNames = cols.map(c => c.name);
-    } catch (err) {
-      recordConnectionError(err, "ping:error");
-    }
+    } catch (_) {}
   }
 
   const rawUri = getMongoUri() || "";

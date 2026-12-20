@@ -51,7 +51,7 @@ export function AdminMongoStatus({ onStatusChange, compact = false }) {
             uriScheme: null,
             maskedUri: null,
             statusMessage: "MongoDB is reachable; detailed diagnostics are unavailable.",
-            pingMs: null,
+            pingMs: typeof health.pingMs === "number" ? health.pingMs : null,
             collectionsCount: null,
             serverVersion: null,
             lastConnected: health.lastSync || health.timestamp || null,
@@ -478,12 +478,14 @@ export function AdminMongoStatus({ onStatusChange, compact = false }) {
               <span style={{ color: diagnostics.pingMs < 100 ? "#047857" : (diagnostics.pingMs < 300 ? "#b45309" : "#dc2626") }}>
                 {diagnostics.pingMs} ms
               </span>
+            ) : isConnected ? (
+              <span style={{ color: "#059669" }}>Connected</span>
             ) : (
               <span style={{ color: "#9ca3af" }}>N/A (Offline)</span>
             )}
           </div>
           <div style={{ fontSize: "10px", color: "#9ca3af" }}>
-            {diagnostics?.serverVersion ? `Mongo v${diagnostics.serverVersion}` : "Admin DB Ping"}
+            {diagnostics?.serverVersion ? `Mongo v${diagnostics.serverVersion}` : (isConnected ? "Live DB Ping" : "Admin DB Ping")}
           </div>
         </div>
 
