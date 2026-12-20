@@ -2332,6 +2332,115 @@ export function extractRemainingContinuationSection(referenceText = "", priorTai
 /**
  * using ONLY real catalog products and real active admin coupons!
  */
+export function buildHumanQuickReply(rawText = "") {
+  const s = String(rawText || "").trim();
+  if (!s || s.length > 48) return null;
+  const lower = s.toLowerCase().replace(/[!.,?🙏😊❤️✨]+/g, "").trim();
+
+  if (/^(?:h+i+|hey+|helo+|hello+|yo+|sup)$/.test(lower)) {
+    return /^(?:hello+|hey+)$/.test(lower)
+      ? "Hello! 😊 Kaise hain aap? Bataiye aaj kya help karoon?"
+      : "नमस्ते! 😊 कैसे हैं आप? बताइए, आज क्या मदद करूँ?";
+  }
+  if (/^(?:namaste|namaskar|pranam|pranaam|नमस्ते|प्रणाम|नमस्कार)$/.test(lower)) {
+    return "नमस्ते! 🙏 कैसे हैं आप? बताइए आज क्या पूछना या देखना है?";
+  }
+  if (/^(?:har har mahadev|om namah shivay|om namah shivaya|jai shree ram|jai shri ram|radhe radhe|ram ram|हर हर महादेव|जय श्री राम|राधे राधे|राम राम)$/.test(lower)) {
+    return `${s.replace(/[.!]+$/, "")}! 🙏 बताइए, आज आपकी क्या सेवा करूँ?`;
+  }
+  if (/^(?:kaise ho|kaise h|kya haal|kya chal rha|kya chal raha|how are you|how r u|कैसे हो|कैसे हैं|क्या हाल है)$/.test(lower)) {
+    return /^(?:how are you|how r u)$/.test(lower)
+      ? "I'm doing great, thank you! 😊 How are you? How can I help today?"
+      : "मैं बिल्कुल ठीक हूँ, धन्यवाद! 😊 आप कैसे हैं? बताइए आज क्या मदद करूँ?";
+  }
+  if (/^(?:good morning|gm|suprabhat|सुप्रभात)$/.test(lower)) {
+    return "सुप्रभात! ☀️ आपका दिन शुभ रहे। बताइए आज क्या मदद करूँ?";
+  }
+  if (/^(?:good evening|ge|shubh sandhya|शुभ संध्या)$/.test(lower)) {
+    return "शुभ संध्या! 🙏 कैसे हैं आप? बताइए आज क्या देखना है?";
+  }
+  if (/^(?:good night|gn|bye|tata|shubh ratri|शुभ रात्रि|अलविदा)$/.test(lower)) {
+    return "शुभ रात्रि! हर हर महादेव 🙏 फिर कभी भी बात कीजिएगा।";
+  }
+  if (/^(?:thanks|thank you|thx|ty|shukriya|dhanyawad|dhanyavad|शुक्रिया|धन्यवाद)$/.test(lower)) {
+    return "अरे बिल्कुल, कोई बात नहीं! 😊 और कुछ पूछना हो तो बेझिझक बताइए।";
+  }
+  if (/^(?:ok|okay|thik h|theek hai|accha|achha|hmm+|nice|great|super|ठीक है|अच्छा)$/.test(lower)) {
+    return "जी बिल्कुल! 😊 जब भी कोई मदद चाहिए, बस बता दीजिएगा।";
+  }
+  return null;
+}
+
+export function isPhotoRequestQuery(rawText = "") {
+  const s = String(rawText || "");
+  if (!s || s.length > 160) return false;
+  return /\b(?:photo|photos|pic|pics|picture|image|images|tasveer|tasvir|dp)\b|फोटो|तस्वीर|चित्र|इमेज/i.test(s);
+}
+
+function cleanPhotoSearchTerm(rawText = "") {
+  return String(rawText || "")
+    .replace(/\b(?:show|send|give|find|search|google|se|me|ki|ka|ke|koi|bhi|please|plz|dikhao|dikha|dikhaiye|bhejo|batao|photo|photos|pic|pics|picture|image|images|tasveer|tasvir|chat|mujhe)\b/gi, " ")
+    .replace(/फोटो|तस्वीर|चित्र|इमेज|दिखाओ|दिखाइए|भेजो|गूगल|से|की|का|के|कोई|भी|मुझे|कृपया/g, " ")
+    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export async function fetchFreePhotoForChat(rawQuery = "", allStoreProds = []) {
+  const topic = cleanPhotoSearchTerm(rawQuery);
+  if (!topic || topic.length < 2) return null;
+
+  // 1. Check real store catalog photos FIRST if asking about a store product
+  const validProds = (Array.isArray(allStoreProds) ? allStoreProds : []).filter(p => !isJunkOrDemoProduct(p));
+  const topicLower = topic.toLowerCase();
+  const matchedProd = validProds.find(p => {
+    const pName = String(p?.name || "").toLowerCase();
+    const imgUrl = String(p?.img || p?.images?.[0] || "").trim();
+    if (!/^https:\/\//i.test(imgUrl)) return false;
+    return pName.includes(topicLower) || topicLower.split(" ").filter(w => w.length >= 2).every(w => pName.includes(w));
+  });
+  if (matchedProd) {
+    const imgUrl = String(matchedProd.img || matchedProd.images?.[0] || "").trim();
+    const slug = matchedProd.slug || matchedProd.id;
+    const price = Number(matchedProd.price || 0);
+    return {
+      text: `यह रही **${matchedProd.name}** की फोटो 😊\n\n![${matchedProd.name}](${imgUrl})\n\n${price > 0 ? `कीमत: **₹${price.toLocaleString("en-IN")}** · ` : ""}[प्रोडक्ट देखें](/product/${slug})`,
+      product: matchedProd
+    };
+  }
+
+  // 2. 100% Free Wikimedia Commons Public API (zero API key, safe https://upload.wikimedia.org images)
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2800);
+  try {
+    const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(topic)}&gsrnamespace=6&gsrlimit=4&prop=imageinfo&iiprop=url|mime&iiurlwidth=800&format=json&origin=*`;
+    const resp = await fetch(url, {
+      signal: controller.signal,
+      headers: { "User-Agent": "AuraRudraksha/1.0 (https://aurarudraksha.bond)" }
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const pages = Object.values(data?.query?.pages || {});
+    for (const page of pages) {
+      const info = page?.imageinfo?.[0];
+      const mime = String(info?.mime || "").toLowerCase();
+      const candidate = String(info?.thumburl || info?.url || "").trim();
+      if (candidate.startsWith("https://") && /^image\/(jpeg|jpg|png|webp)$/.test(mime)) {
+        const cleanTitle = String(page?.title || topic).replace(/^File:/i, "").replace(/\.[a-z0-9]+$/i, "").replace(/_/g, " ").trim().slice(0, 80);
+        return {
+          text: `यह रही **${cleanTitle}** की फोटो 😊\n\n![${cleanTitle}](${candidate})`,
+          product: null
+        };
+      }
+    }
+    return null;
+  } catch (_) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function generateSmartCustomerFallbackResponse(message = "", matchedProducts = [], activeCoupons = [], effectiveMode = "standard", calculatedKundaliData = null, allStoreProds = [], precomputedCalc = null, mukhiRange = null) {
   const cleanUserMsg = String(message || "").trim();
   const lower = cleanUserMsg.toLowerCase();
@@ -2509,12 +2618,10 @@ export function generateSmartCustomerFallbackResponse(message = "", matchedProdu
     return `🙏 **हर हर महादेव! आपके प्रश्न "${cleanUserMsg || 'Store Catalog'}" के अनुसार प्रामाणिक चयन:**\n\n${cleanMatched.slice(0, 6).map(p => `• **[${p.name}](/product/${p.slug || p.id})** — **₹${Number(p.price).toLocaleString("en-IN")}**\n  *(100% शुद्ध नेपाली • वैदिक अभिमंत्रित • लैब सर्टिफाइड)*`).join("\n\n")}${couponFooter}\n\n👇 प्रीव्यू खोलकर उपलब्धता देखें और ऑर्डर करें।\n\n[AURA_KEYWORDS]: सिद्ध उत्पाद | 1 से 14 मुखी | स्टोर चयन | प्रामाणिक ऑरा रुद्राक्ष`;
   }
 
-  // 13. Greeting & Default comprehensive helpful reply
-  if (/^(hi|hello|hey|namaste|pranam|ram|radhe|har|shambhu|नमस्ते|प्रणाम|हर हर महादेव)/i.test(lower)) {
-    const couponBullet = realCoupons.length > 0
-      ? `• 🎁 **Active Discount Coupons:** ${realCoupons.slice(0, 2).map(c => `**${c.code}**`).join(", ")}`
-      : `• 🛍️ **Sacred Store Catalog:** [Shop All Rudraksha](/shop)`;
-    return `🙏 **हर हर महादेव! नमस्ते! Main Aura AI hoon.**\n\nMain Aura Rudraksha ka 24/7 smart shopping aur Vedic guide hoon. Aap mujhse kuchh bhi poochh sakte hain:\n• 📿 **1 से 14 मुखी (या 21 मुखी तक)** किसी भी रुद्राक्ष का लाभ, मंत्र व लाइव कीमत\n• 🧮 **Calculations:** कीमत, डिस्काउंट % या मल्टी-पीस टोटल का हिसाब\n• 🌸 **108+1 Jaap Mala, Sphatik, Gauri Shankar aur Bracelets**\n${couponBullet}\n• 🚚 **Order Tracking (/track-order) aur Lab Verification**`;
+  // 13. Greeting — warm, short, natural human reply (no robotic bullet spam!)
+  const quickHumanGreeting = buildHumanQuickReply(cleanUserMsg);
+  if (quickHumanGreeting) {
+    return quickHumanGreeting;
   }
 
   const catalogPreview = pool.filter(p => p && p.inStock !== false).slice(0, 4);
@@ -3337,6 +3444,91 @@ LINK FORMAT RULES:
       ? extractRemainingContinuationSection(precomputedPanditJiReference, effectiveContinuationTail, priorAssistantText)
       : precomputedPanditJiReference;
 
+    // Instant, warm, short human reply for Quick AI casual greetings (zero lag, zero robotic essay!)
+    if (effectiveMode === "standard" && !calculatedKundaliData && !isContinuation) {
+      const humanGreeting = buildHumanQuickReply(safeMessage);
+      if (humanGreeting) {
+        const greetReplies = ["कुंडली निकालनी है", "5 Mukhi price", "आज के ऑफ़र", "Track Order"];
+        if (isStreamingRequest) {
+          res.setHeader("Content-Type", "text/event-stream");
+          res.setHeader("Cache-Control", "no-cache, no-transform");
+          res.setHeader("Connection", "keep-alive");
+          res.setHeader("X-Accel-Buffering", "no");
+          res.flushHeaders?.();
+          res.write(`data: ${JSON.stringify({ type: "chunk", delta: humanGreeting })}\n\n`);
+          res.write(`data: ${JSON.stringify({
+            type: "final",
+            data: {
+              text: humanGreeting,
+              products: [],
+              coupons: [],
+              quickReplies: greetReplies,
+              conversationId: targetConversationId,
+              guestSessionId: effectiveGuestSessionId,
+              modelUsed: "aura-ai"
+            }
+          })}\n\n`);
+          res.write("data: [DONE]\n\n");
+          return res.end();
+        }
+        return res.json({
+          success: true,
+          data: {
+            text: humanGreeting,
+            products: [],
+            coupons: [],
+            quickReplies: greetReplies,
+            conversationId: targetConversationId,
+            guestSessionId: effectiveGuestSessionId,
+            modelUsed: "aura-ai"
+          }
+        });
+      }
+    }
+
+    // 100% Free Instant Photo Finder (Store catalog photo first, then free Wikimedia Commons public API)
+    if (!calculatedKundaliData && !isContinuation && isPhotoRequestQuery(safeMessage)) {
+      const foundPhoto = await fetchFreePhotoForChat(safeMessage, allStoreProds);
+      if (foundPhoto?.text) {
+        const photoProds = foundPhoto.product ? [formatProductForResponse(foundPhoto.product)] : [];
+        const photoReplies = ["इसकी कीमत बताओ", "और फोटो दिखाओ", "कुंडली निकालनी है"];
+        if (isStreamingRequest) {
+          res.setHeader("Content-Type", "text/event-stream");
+          res.setHeader("Cache-Control", "no-cache, no-transform");
+          res.setHeader("Connection", "keep-alive");
+          res.setHeader("X-Accel-Buffering", "no");
+          res.flushHeaders?.();
+          res.write(`data: ${JSON.stringify({ type: "chunk", delta: foundPhoto.text })}\n\n`);
+          res.write(`data: ${JSON.stringify({
+            type: "final",
+            data: {
+              text: foundPhoto.text,
+              products: photoProds,
+              coupons: [],
+              quickReplies: photoReplies,
+              conversationId: targetConversationId,
+              guestSessionId: effectiveGuestSessionId,
+              modelUsed: effectiveMode === "panditji" ? "aura-panditji" : "aura-ai"
+            }
+          })}\n\n`);
+          res.write("data: [DONE]\n\n");
+          return res.end();
+        }
+        return res.json({
+          success: true,
+          data: {
+            text: foundPhoto.text,
+            products: photoProds,
+            coupons: [],
+            quickReplies: photoReplies,
+            conversationId: targetConversationId,
+            guestSessionId: effectiveGuestSessionId,
+            modelUsed: effectiveMode === "panditji" ? "aura-panditji" : "aura-ai"
+          }
+        });
+      }
+    }
+
     // 7. Build High-Integrity Persona System Prompt for Website Active AI Model
     let systemPrompt = "";
 
@@ -3517,7 +3709,17 @@ ${safeNotesContext ? `Active Notepad Context: ${safeNotesContext}` : ""}`;
     } else {
       systemPrompt = `${ANTI_LEAK_IDENTITY_RULE}
 
-You are Aura AI, the intelligent personal shopping, Vedic bead specialist, and order support assistant for Aura Rudraksha (https://aurarudraksha.bond).
+You are Aura AI — a real, warm, friendly human shopping & Rudraksha assistant at Aura Rudraksha (https://aurarudraksha.bond).
+
+HUMAN CONVERSATION STYLE (QUICK AI — MANDATORY):
+- Talk like a genuine, kind, down-to-earth Indian human assistant — NEVER robotic, NEVER a bullet-point essay for casual messages!
+- Keep casual/general replies **SHORT (1 to 3 crisp, natural sentences)**! Example: for "hi"/"hii" reply simply "नमस्ते! 😊 कैसे हैं आप? बताइए, आज क्या मदद करूँ?".
+- Only write longer structured lists when the customer specifically asks for a product catalog list, 1–14 Mukhi guide, calculations, or their Kundali.
+- Do NOT dump coupon codes, store promos, or menus unprompted during normal small talk.
+- DEFAULT LANGUAGE: Warm natural Hindi (देवनागरी) or match the customer's exact language (Hinglish/English).
+- Never output Chinese/Japanese/Korean/Cyrillic characters, and never split Hindi words (write "रुद्राक्ष", never "रु द्रा क्ष").
+- If the customer shares DOB + Time + Place or asks for their Kundali, calculate/share their real Kundali clearly (or ask warmly for their Name, DOB, Birth Time & City so you can generate it immediately).
+- If the customer asks for a photo/image and you have a safe \`https://\` image URL (e.g. from the store catalog or Wikimedia), include it as \`![Title](https://...)\`. Never invent fake image URLs.
 
 CORE MISSION:
 - Guide devotees to the most authentic, 100% Nepali Rudraksha beads, 108 Jaap Malas, Gauri Shankar beads, and sacred bracelets.
@@ -4608,7 +4810,7 @@ ${effectiveContinuationTail ? `- PREVIOUS ENDING SNIPPET:\n"""\n${effectiveConti
         quickReplies: dynamicQuickReplies,
         conversationId: targetConversationId,
         guestSessionId: effectiveGuestSessionId,
-        modelUsed: nonStreamModelUsed || nonStreamActiveModel
+        modelUsed: effectiveMode === "panditji" ? "aura-panditji" : "aura-ai"
       }
     });
 
@@ -5038,6 +5240,35 @@ export async function getAuraAISettings(req, res, next) {
       settings.nvidiaModel ||
       PRIMARY_NIM_MODEL
     ) || PRIMARY_NIM_MODEL;
+
+    let isVerifiedAdmin = false;
+    if (req.user && req.user.authUserId) {
+      try {
+        const { isInitialAdmin } = isAdminUser(req.user);
+        isVerifiedAdmin = isInitialAdmin || (await hasAdminRole(req.user.authUserId));
+      } catch (_) {}
+    }
+
+    if (!isVerifiedAdmin) {
+      // Public visitors MUST NEVER see AI model IDs, provider names, availableModels, or key status flags!
+      return res.json({
+        success: true,
+        data: {
+          enabled: Boolean(settings.enabled !== false),
+          showFloatingButton: Boolean(settings.showFloatingButton !== false),
+          showHeaderButton: Boolean(settings.showHeaderButton !== false),
+          language: settings.language || "auto",
+          tone: settings.tone || "polite_spiritual",
+          greeting: settings.greeting,
+          recommendProducts: Boolean(settings.recommendProducts !== false),
+          recommendOffers: Boolean(settings.recommendOffers !== false),
+          cartActions: Boolean(settings.cartActions !== false),
+          orderSupport: Boolean(settings.orderSupport !== false),
+          humanSupport: Boolean(settings.humanSupport !== false),
+          personalization: Boolean(settings.personalization !== false)
+        }
+      });
+    }
 
     settings.activeAiModel = resolvedModel;
     settings.selectedNimModel = resolvedModel;

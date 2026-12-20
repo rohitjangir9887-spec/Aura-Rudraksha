@@ -710,7 +710,18 @@ describe("Website-Wide AI Models Selector & nvidia/nemotron-3-ultra-550b-a55b Pe
   test("GET /api/aura-ai/settings exposes all website models including nvidia/nemotron-3-ultra-550b-a55b and Gemini models", async () => {
     expect(WEBSITE_AI_MODELS.some(m => m.id === "nvidia/nemotron-3-ultra-550b-a55b")).toBe(true);
 
-    const res = await fetch(`${baseUrl}/api/aura-ai/settings`);
+    // Public unauthenticated caller MUST NOT see model IDs or availableModels
+    const pubRes = await fetch(`${baseUrl}/api/aura-ai/settings`);
+    expect(pubRes.status).toBe(200);
+    const pubJson = await pubRes.json();
+    expect(pubJson.success).toBe(true);
+    expect(pubJson.data.availableModels).toBeUndefined();
+    expect(pubJson.data.activeAiModel).toBeUndefined();
+
+    // Verified Admin caller receives the full website model catalog
+    const res = await fetch(`${baseUrl}/api/aura-ai/settings`, {
+      headers: { Authorization: `Bearer ${ADMIN_TEST_SESSION}` }
+    });
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.success).toBe(true);
@@ -754,7 +765,9 @@ describe("Website-Wide AI Models Selector & nvidia/nemotron-3-ultra-550b-a55b Pe
     });
     expect(putGemini.status).toBe(200);
 
-    const getRes = await fetch(`${baseUrl}/api/aura-ai/settings`);
+    const getRes = await fetch(`${baseUrl}/api/aura-ai/settings`, {
+      headers: { Authorization: `Bearer ${ADMIN_TEST_SESSION}` }
+    });
     const getJson = await getRes.json();
     expect(getJson.data.activeAiModel).toBe("gemini-4-hydrogen");
     expect(await resolveActiveWebsiteAiModel()).toBe("gemini-4-hydrogen");

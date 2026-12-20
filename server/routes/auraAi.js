@@ -65,7 +65,7 @@ router.delete("/memory", optionalAuth, clearUserMemoryEndpoint);
 router.post("/generate-description", requireAdmin, generateProductDescription);
 router.post("/generate-keywords", requireAdmin, generateProductKeywords);
 router.post("/track", optionalAuth, trackAuraAIAction);
-router.get("/settings", getAuraAISettings);
+router.get("/settings", optionalAuth, getAuraAISettings);
 router.get("/public-trends", getPublicTrendsEndpoint);
 router.get("/conversations", optionalAuth, getAuraAIConversations);
 router.get("/conversations/:id", optionalAuth, getAuraAIConversationById);

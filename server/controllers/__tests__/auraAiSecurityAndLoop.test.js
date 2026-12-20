@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import express from "express";
 import {
+  buildHumanQuickReply,
   cleanServerAiText,
   collapseRepeatedText,
   detectStreamRepetitionLoop,
   hasModelIdentityLeak,
   isContinuationPromptText,
   isJunkOrDemoProduct,
+  isPhotoRequestQuery,
   sanitizeModelIdentityLeaks,
   sanitizePublicAiSettings,
   getAuraAISettings
@@ -124,7 +126,29 @@ describe("Aura AI — Repetition Loop, Identity Leak & Security Fixes", () => {
     expect(payload?.data?.nemotronApiKey).toBeUndefined();
     expect(payload?.data?.geminiApiKey).toBeUndefined();
     expect(payload?.data?.apiKey).toBeUndefined();
-    expect(JSON.stringify(payload)).not.toContain("SUPER-SECRET");
+    expect(payload?.data?.activeAiModel).toBeUndefined();
+    expect(payload?.data?.selectedNimModel).toBeUndefined();
+    expect(payload?.data?.nemotronModel).toBeUndefined();
+    expect(payload?.data?.nvidiaModel).toBeUndefined();
+    expect(payload?.data?.availableModels).toBeUndefined();
+    expect(payload?.data?.hasNvidiaApiKey).toBeUndefined();
+    expect(payload?.data?.hasGeminiApiKey).toBeUndefined();
+    expect(JSON.stringify(payload)).not.toMatch(/SUPER-SECRET|nemotron|nvidia|gemini/i);
+  });
+
+  it("Quick AI gives short warm human replies to greetings and detects photo requests cleanly", () => {
+    const hiReply = buildHumanQuickReply("hii");
+    const helloReply = buildHumanQuickReply("hello");
+    const howAreYou = buildHumanQuickReply("kaise ho");
+    expect(hiReply).toBeTruthy();
+    expect(hiReply.length).toBeLessThan(80);
+    expect(hiReply).not.toContain("•");
+    expect(helloReply).toContain("Hello");
+    expect(howAreYou).toContain("ठीक हूँ");
+    expect(buildHumanQuickReply("5 mukhi rudraksha price")).toBeNull();
+    expect(isPhotoRequestQuery("shiv ji ki photo dikhao")).toBe(true);
+    expect(isPhotoRequestQuery("7 mukhi image google se show karo")).toBe(true);
+    expect(isPhotoRequestQuery("mera order kaha hai")).toBe(false);
   });
 
   it("blocks unauthenticated requests to /api/aura-ai/generate-description and /generate-keywords with 401", async () => {

@@ -88,7 +88,7 @@ export const auraAiClient = {
       const recovered = await recoverFromSession();
       if (recovered) return recovered;
       if (e.name === "AbortError") {
-        return { error: "AI model response took too long (42s limit). Please retry or switch to a faster model (e.g. Llama-3.1-Nemotron-70B or Gemini 3.8 Flash)." };
+        return { error: "AI response took too long (42s limit). Please retry in a moment." };
       }
       return { error: e.message || "Failed to reach AI Agent backend." };
     }
@@ -769,7 +769,10 @@ export const auraAiClient = {
   // Get AI Configuration & Feature Toggles
   async getSettings() {
     try {
-      const res = await fetch(`${API_BASE}/settings`);
+      const token = await getAuthToken();
+      const res = await fetch(`${API_BASE}/settings`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
       const data = await res.json();
       if (data.success && data.data) return data.data;
     } catch (_) {}
@@ -779,16 +782,12 @@ export const auraAiClient = {
       showHeaderButton: true,
       language: "auto",
       tone: "polite_spiritual",
-      greeting: "Namaste 🙏 Main Aura AI hoon — Aura Rudraksha ka personal shopping aur support assistant. Aaj main aapki kis cheez mein help karun?",
+      greeting: "नमस्ते! 🙏 मैं Aura AI हूँ — कैसे हैं आप? बताइए आज मैं आपकी क्या मदद करूँ?",
       recommendProducts: true,
       recommendOffers: true,
       cartActions: true,
       orderSupport: true,
-      humanSupport: true,
-      activeAiModel: "nvidia/llama-3.1-nemotron-70b-instruct",
-      nemotronModel: "nvidia/llama-3.1-nemotron-70b-instruct",
-      selectedNimModel: "nvidia/llama-3.1-nemotron-70b-instruct",
-      nvidiaModel: "nvidia/llama-3.1-nemotron-70b-instruct"
+      humanSupport: true
     };
   },
 
