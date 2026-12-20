@@ -12,14 +12,13 @@
 }
 
 .aura-floating-design .aura-ai-panel {
-  background: rgba(255, 250, 242, 0.94);
-  backdrop-filter: saturate(180%) blur(22px);
-  -webkit-backdrop-filter: saturate(180%) blur(22px);
-  border: 1px solid rgba(255, 255, 255, 0.65);
+  background: #fffaf2;
+  border: 1px solid rgba(188, 132, 59, 0.3);
   border-radius: 22px;
   color: var(--aura-window-ink);
   box-shadow: 0 24px 64px rgba(40, 20, 10, 0.24), 0 4px 16px rgba(40, 20, 10, 0.08);
   overflow: hidden;
+  contain: layout style;
 }
 
 .aura-floating-design .aura-ai-header,

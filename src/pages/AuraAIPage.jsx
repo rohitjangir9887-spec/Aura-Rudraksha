@@ -1245,7 +1245,7 @@ export function AuraAIPage() {
                 aria-selected={mode === "standard"}
                 onClick={() => {
                   setShowBirthForm(false);
-                  setMode("standard");
+                  React.startTransition(() => setMode("standard"));
                 }}
                 className={`aura-ai-mode-btn ${mode === "standard" ? "active" : ""}`}
               >
@@ -1257,7 +1257,7 @@ export function AuraAIPage() {
                 type="button"
                 role="tab"
                 aria-selected={mode === "panditji"}
-                onClick={() => setMode("panditji")}
+                onClick={() => React.startTransition(() => setMode("panditji"))}
                 className={`aura-ai-mode-btn ${mode === "panditji" ? "active" : ""}`}
               >
                 <span className="aura-ai-mode-btn-label">
@@ -1478,7 +1478,8 @@ export function AuraAIPage() {
 
             {/* Messages Thread */}
             <div 
-              className="aura-ai-page-messages"
+              key={`${mode}-${conversationId}`}
+              className="aura-ai-page-messages aura-mode-switch-in"
               ref={chatScrollContainerRef}
               onScroll={handleScroll}
               onWheel={handleWheel}

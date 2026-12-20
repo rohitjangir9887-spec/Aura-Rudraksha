@@ -20719,8 +20719,6 @@ div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-t
 .aura-ai-panel,
 .aura-chat-modal,
 .aura-modal-content {
-  backdrop-filter: saturate(180%) blur(22px);
-  -webkit-backdrop-filter: saturate(180%) blur(22px);
   border: 1px solid rgba(255, 255, 255, 0.55);
   box-shadow: 0 24px 60px rgba(28, 16, 10, 0.16), 0 4px 14px rgba(28, 16, 10, 0.06);
 }
@@ -20919,13 +20917,12 @@ svg.lucide {
 
 /* Polished Birth Details Form Drawer (AuraAIPage & Floating) */
 .aura-birth-form-drawer {
-  background: rgba(255, 252, 246, 0.94) !important;
-  backdrop-filter: saturate(180%) blur(18px);
-  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  background: #fffcf6 !important;
   border: 1px solid rgba(180, 140, 100, 0.24) !important;
   border-radius: 20px !important;
-  box-shadow: 0 12px 32px rgba(46, 20, 8, 0.1), 0 2px 6px rgba(46, 20, 8, 0.04) !important;
+  box-shadow: 0 10px 26px rgba(46, 20, 8, 0.09), 0 2px 6px rgba(46, 20, 8, 0.04) !important;
   padding: 14px !important;
+  contain: layout style;
 }
 
 .aura-birth-form-close {
@@ -20965,12 +20962,10 @@ svg.lucide {
   transform: scale(0.97);
 }
 
-/* Soft rounded Active Kundli Profile card */
+/* Soft rounded Active Kundli Profile card (no nested blur for locked 60-90 FPS) */
 .aura-active-kundali-card {
   border-radius: 18px !important;
-  background: rgba(255, 253, 249, 0.92) !important;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: #fffdf9 !important;
   border: 1px solid rgba(180, 140, 100, 0.22) !important;
   box-shadow: 0 6px 20px rgba(46, 20, 8, 0.06) !important;
 }
@@ -21077,4 +21072,49 @@ svg.lucide {
   color: #6c4b34;
   background: rgba(255, 250, 242, 0.92);
   border-top: 1px solid rgba(180, 140, 100, 0.16);
+}
+
+/* ==========================================================================
+   60-90 FPS Typing, Streaming & Mode-Switch Engine (100% Free Native CSS)
+   ========================================================================== */
+@keyframes auraModeSwitchIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.aura-mode-switch-in {
+  animation: auraModeSwitchIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+/* Off-screen chat rows cost near-zero layout/paint while typing or AI streaming */
+.aura-ai-body,
+.aura-ai-page-messages {
+  contain: layout style;
+  overflow-anchor: auto;
+}
+
+.aura-ai-msg:not(:last-child),
+.aura-ai-page-msg:not(:last-child) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+
+/* Remove per-bubble entrance replay lag when switching modes or streaming */
+.aura-ai-msg-text.is-writing {
+  animation: none !important;
+  contain: layout style;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aura-mode-switch-in {
+    animation: none !important;
+    will-change: auto;
+  }
 }

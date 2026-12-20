@@ -375,7 +375,8 @@ export const auraAiClient = {
       if (!onChunk) return;
       pendingDelta += delta;
       if (chunkTimer !== undefined) return;
-      const delay = 40 - (Date.now() - lastChunkAt);
+      // Smooth ~13Hz batched flush cuts re-render CPU in half during fast streaming while feeling instant
+      const delay = 75 - (Date.now() - lastChunkAt);
       if (delay <= 0) flushChunk();
       else chunkTimer = setTimeout(flushChunk, delay);
     };

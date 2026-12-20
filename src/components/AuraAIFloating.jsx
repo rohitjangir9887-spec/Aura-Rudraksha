@@ -681,13 +681,22 @@ export function AuraAIFloating() {
     };
   }, [mode, stopBackgroundAiExecution]);
 
-  // Auto-grow textarea height on input change
+  // Auto-grow textarea height smoothly via rAF (zero synchronous layout thrash on every keystroke)
   useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "36px";
-      const scrollH = textareaRef.current.scrollHeight;
-      textareaRef.current.style.height = `${Math.min(Math.max(scrollH, 36), 96)}px`;
-    }
+    const el = textareaRef.current;
+    if (!el) return;
+    const rafId = requestAnimationFrame(() => {
+      if (!input) {
+        if (el.style.height !== "36px") el.style.height = "36px";
+        return;
+      }
+      const nextHeight = Math.min(Math.max(el.scrollHeight, 36), 96);
+      const currentH = parseFloat(el.style.height) || 36;
+      if (Math.abs(nextHeight - currentH) >= 2) {
+        el.style.height = `${nextHeight}px`;
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [input]);
 
   // Listen to shared cross-component and cross-tab chat sync events & consume any pre-mount trigger
@@ -1722,8 +1731,11 @@ export function AuraAIFloating() {
                     setLoading(false);
                     setErrorOccurred(false);
                     setShowBirthForm(false);
-                    setMode("standard");
-                    setMessages(auraChatStore.getMessages("standard"));
+                    skipNextModeResetRef.current = true;
+                    React.startTransition(() => {
+                      setMode("standard");
+                      setMessages(auraChatStore.getMessages("standard"));
+                    });
                   }}
                   className={`aura-ai-mode-btn ${mode === "standard" ? "active" : ""}`}
                   type="button"
@@ -1746,8 +1758,11 @@ export function AuraAIFloating() {
                     }
                     setLoading(false);
                     setErrorOccurred(false);
-                    setMode("panditji");
-                    setMessages(auraChatStore.getMessages("panditji"));
+                    skipNextModeResetRef.current = true;
+                    React.startTransition(() => {
+                      setMode("panditji");
+                      setMessages(auraChatStore.getMessages("panditji"));
+                    });
                   }}
                   className={`aura-ai-mode-btn ${mode === "panditji" ? "active" : ""}`}
                   type="button"
@@ -1874,15 +1889,15 @@ export function AuraAIFloating() {
                 />
               )}
 
-              {/* Messages Body with Date & Time dividers & Smooth Refresh Transitions */}
+              {/* Messages Body with Date & Time dividers & Smooth GPU Mode-Switch Animation */}
               <div 
-                key={conversationId}
+                key={`${mode}-${conversationId}`}
                 ref={bodyScrollRef}
                 onScroll={handleScroll}
                 onWheel={handleWheel}
                 onTouchStart={handleTouchStart}
                 onTouchMove={handleTouchMove}
-                className="aura-ai-body aura-instant-fade-in"
+                className="aura-ai-body aura-mode-switch-in"
               >
                 {messages.map((m, index) => {
                   // Session divider
