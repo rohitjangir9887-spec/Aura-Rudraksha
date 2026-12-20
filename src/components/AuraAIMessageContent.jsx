@@ -130,7 +130,7 @@ function renderInlineKeywords(text) {
 }
 
 const mdImageRegex = /!\[([^\]]*)\]\((https:\/\/[^\s)]+)\)/i;
-const directImageUrlRegex = /^https:\/\/[^\s]+\.(?:jpe?g|png|webp|gif|avif)(?:\?[^\s]*)?$/i;
+const directImageUrlRegex = /^https:\/\/(?:[^\s]+\.(?:jpe?g|png|webp|gif|avif)(?:\?[^\s]*)?|encrypted-tbn\d*\.gstatic\.com\/images\?[^\s]+|lh\d*\.googleusercontent\.com\/[^\s]+|images\.unsplash\.com\/photo-[^\s]+|upload\.wikimedia\.org\/[^\s]+)$/i;
 
 function InlineChatImage({ src, alt }) {
   const [hidden, setHidden] = useState(false);

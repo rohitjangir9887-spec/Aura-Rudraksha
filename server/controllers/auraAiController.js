@@ -1614,15 +1614,15 @@ SAFETY:
 
     const savedModel = await resolveActiveWebsiteAiModel();
     const preferGeminiKundali = isGeminiModelName(savedModel);
-    const kundaliDeadline = Date.now() + 18000;
+    const kundaliDeadline = Date.now() + 11000;
 
     const runKundaliNim = async () => {
       if (!nvidiaClient || aiInterpretation) return;
-      const kundaliNimCandidates = buildFastNimCandidateList(!preferGeminiKundali ? savedModel : "", 4);
+      const kundaliNimCandidates = buildFastNimCandidateList(!preferGeminiKundali ? savedModel : "", 3);
 
       for (const modelCandidate of kundaliNimCandidates) {
         const remainingMs = kundaliDeadline - Date.now();
-        if (aiInterpretation || remainingMs < 2000) break;
+        if (aiInterpretation || remainingMs < 1800) break;
         try {
           const completion = await invokeNimChatWithAbort(
             nvidiaClient,
@@ -1633,9 +1633,9 @@ SAFETY:
                 { role: "user", content: astroPrompt }
               ],
               temperature: 0.35,
-              max_tokens: 4096
+              max_tokens: 2800
             },
-            { timeoutMs: Math.min(8500, remainingMs) }
+            { timeoutMs: Math.min(5000, remainingMs) }
           );
 
           aiInterpretation = (completion.choices?.[0]?.message?.content || "").trim();
@@ -1646,20 +1646,20 @@ SAFETY:
     };
 
     const runKundaliGemini = async () => {
-      if (aiInterpretation || kundaliDeadline - Date.now() < 2000) return;
+      if (aiInterpretation || kundaliDeadline - Date.now() < 1800) return;
       await resolveGeminiKey();
       const gClient = getGeminiClient();
       if (!gClient) return;
       const gModels = buildGeminiCandidateList(preferGeminiKundali ? savedModel : "", 3);
       for (const gModel of gModels) {
         const remainingMs = kundaliDeadline - Date.now();
-        if (aiInterpretation || remainingMs < 2000) break;
+        if (aiInterpretation || remainingMs < 1800) break;
         try {
           const gResp = await generateGeminiResilient(gClient, {
             model: gModel,
             contents: astroPrompt,
             systemInstruction: "You are AI Pandit Ji (Vedic Astrology Acharya) for Aura Rudraksha. Always provide an exhaustive, deeply detailed, complete 11-section Vedic Kundali reading in warm Hindi explaining all 9 planets, all 12 houses, what problems are happening, why, since when, how, and when they will resolve.",
-            timeoutMs: Math.min(9000, remainingMs)
+            timeoutMs: Math.min(5500, remainingMs)
           });
           aiInterpretation = (gResp?.text || gResp?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "").trim();
         } catch (gErr) {

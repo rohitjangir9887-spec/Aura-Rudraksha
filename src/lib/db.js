@@ -132,6 +132,7 @@ export const emitStoreUpdate = (type, payload) => {
     if (!syncRafId) {
       syncRafId = setTimeout(() => {
         syncRafId = null;
+        if (typeof window === "undefined") return;
         const events = pendingSyncEvents || [];
         pendingSyncEvents = null;
         const batchDetail = { type: "batch:synced", events, timestamp: Date.now() };
